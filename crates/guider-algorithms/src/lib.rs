@@ -34,4 +34,19 @@ impl Hysteresis {
         self.previous_px
     }
 }
+pub mod filters;
 pub mod resist_switch;
+
+impl Hysteresis {
+    pub fn set_aggression(&mut self, aggression: f64) {
+        self.aggression = aggression;
+        self.reset();
+    }
+    pub fn set_history_weight(&mut self, weight: f64) {
+        self.history_weight = weight;
+    }
+    pub fn set_min_move(&mut self, minimum: f64) {
+        self.min_move_px = minimum;
+    }
+}
+pub mod predictive_pec;

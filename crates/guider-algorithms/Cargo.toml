@@ -8,3 +8,7 @@ description = "Mathematical guide algorithms"
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+[dependencies]
+nalgebra = { version = "0.33", default-features = false, features = ["std"] }
+rustfft = "6"

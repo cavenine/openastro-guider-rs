@@ -1,12 +1,12 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 1 complete · Phase 2 in progress**
+**Updated December 31, 2026 · Phase 2 complete locally · Phase 3 next**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust matches all ten reviewed Hysteresis corrections and 92 ResistSwitch decisions in local tests. The Rust Guiding Assistant finishes all four synthetic cases, including the gap that stalls C++. The Rust daemon cannot guide a telescope yet.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. The daemon cannot guide a telescope yet.
 
-**Next up** — Capture the Identity controller contract and extend the reference cases to Lowpass.
+**Next up** — Phase 3 starts with a reproducible set of guide-camera images and known pixel values.
 
-**Open decisions** — The reviewed gap-handling rule covers synthetic samples only. We still need evidence for other camera cadences.
+**Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
 
 ## Contents
 
@@ -32,6 +32,7 @@
 
 - [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
 - [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
+- [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
 - [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
@@ -42,17 +43,19 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**176 of 176 measured Rust lines and 40 of 40 measured branch outcomes executed.** This covers two guide algorithms, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**644 of 644 measured Rust lines and 116 of 116 measured branch outcomes executed.** This covers seven guide algorithms, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 176/176 · 100% | At least 95% with no regression |
-| [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 19/19 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
+| Workspace lines | 644/644 · 100% | At least 95% with no regression |
+| [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
+| [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
+| [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
-| Guide algorithm mutation tests | 51/51 compilable changes caught · 2 unbuildable | Investigate survivors |
+| Guide algorithm mutation tests | Prior run caught 51/51 compilable changes · [11/11 targeted Phase 2 changes caught](verification/phase2.md#verification-controls) | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
 The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. State transitions, equipment recovery and API compatibility remain unmeasured.
@@ -89,16 +92,16 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 2. Guide algorithms
 
-**In progress** — Convert measured motion into reliable corrections for both mount axes.
+**Complete locally · December 31, 2026** — [Independent review](verification/phase2-review.md) approved the tested single-axis corrections.
 
-- [ ] **Match the reviewed controller behavior.**
+- [x] **Match the reviewed controller behavior.**
   - [x] Match the [Hysteresis pilot](verification/fixtures/hysteresis/review.md).
   - [x] Match [ResistSwitch](verification/fixtures/resist-switch/README.md) on eight reviewed sequences and [3,473 independently generated inputs](verification/fixtures/resist-switch/implementation-review.md).
-  - [ ] Verify Identity, Lowpass, Lowpass2 and ZFilter.
-  - [ ] Exercise thresholds, reversals, resets and settings changes.
-- [ ] **Check long-running prediction.**
-  - [ ] Test Predictive PEC through dithers and history buffer rollover.
-  - [ ] Resolve or document every difference in the reference algorithm scenarios.
+  - [x] Verify [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md).
+  - [x] Exercise [thresholds, reversals, resets and settings changes](crates/guider-algorithms/tests/filters.rs).
+- [x] **Check long-running prediction.**
+  - [x] Test Predictive PEC through [dithers](verification/fixtures/predictive-pec/implementation-review.md) and [history buffer rollover](verification/phase2.md#correct).
+  - [x] Resolve or document [differences and remaining physical questions](verification/phase2.md#investigate-before-field-use).
 
 ### Phase 3. Image processing
 
@@ -140,6 +143,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [ ] **Coordinate a session.**
   - [ ] Cover capture, guiding, pause, dithering, settling and stop.
   - [ ] Exercise star recovery, delayed completions and cancellation.
+  - [ ] [Reset stale predictions](verification/phase2-review.md) before resuming interrupted tracking and verify pulse limits.
 - [ ] **Replay recorded sessions deterministically.**
   - [ ] Supply recorded frames, timestamps, commands and device results.
   - [ ] Compare events and requested pulses in order. Review every decision difference.
@@ -216,6 +220,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 2 passed locally. Keep the newest prediction history. Phase 3 can begin. | [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
 | 2026-12-31 | Phase 2 started. Rust matched the pinned ResistSwitch kernel locally. | [Independent expectations](verification/fixtures/resist-switch/review.md) · [Tests](crates/guider-algorithms/tests/resist_switch.rs) |
 | 2026-12-31 | Phase 1 passed. GitHub detected both induced mismatches and confirmed recovery on commit `11176b3`. | [Hosted run](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) · [Independent review](verification/phase1-review.md) |

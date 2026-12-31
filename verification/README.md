@@ -14,15 +14,20 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 1 · Independent review | Reviewed · Codex phase1_review · 2026-12-31 | [Both pilots and local coverage approved](phase1-review.md). The [assistant runner fix](phase1-review.md#ga-001-runner-regression) passed a deliberate mismatch and recovery check. Repeat in hosted CI. |
 | Phase 1 · CI | Passed · 2026-12-31 | [Run 53050275942](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) on `11176b36e640607ad7f1f900f9fc458730a54a25` detected the HYS-001 step 7 and GA-001 Dec mismatches and passed both restored cases. Extended checks passed locally. |
 | Phase 2 · ResistSwitch | Reviewed locally · 2026-12-31 | [Eight reference traces](fixtures/resist-switch/review.md) and [independent Rust verification](fixtures/resist-switch/implementation-review.md) passed for validated settings and finite inputs. |
-| Phase 2 · Identity | Ready | Verify passthrough behavior against the pinned source and record the numerical contract, including signed zero. Review the cases before implementation. |
+| Phase 2 · Filters | Reviewed locally · 2026-12-31 | [453 observations and Hysteresis settings](fixtures/filters/implementation-review.md) passed. |
+| Phase 2 · Predictive PEC | Reviewed locally · 2026-12-31 | [141 steps](fixtures/predictive-pec/implementation-review.md) and [three nine-hour feedback replays](phase2.md#correct) passed. Keep the latest 2048 cells. |
+| Phase 2 exit | Passed locally · 2026-12-31 | [Independent approval](phase2-review.md) covers the reviewed algorithm scenarios. [Commands, coverage and intentional differences](phase2.md). Hosted verification remains unrun for this phase. |
+| Phase 3 · IMG-001 | Ready | Start the [reference image corpus](../STATUS.md#phase-3-image-processing) with a small synthetic 16-bit frame and a known dark frame. Record dimensions, pixel order, subtraction, clipping and the expected pixels independently before implementing. |
 
 ## Future investigation
+
+**Predictive PEC** · [Shorter interruptions can produce large predictions](phase2-review.md). In Phase 6 reset on interrupted tracking and verify pulse limits. Keep [physical quadrature, dither sign and forecast timing](fixtures/predictive-pec/spec-review.md) open for specialist review against calibration and timing measurements.
 
 **Kalman filtering** · After the parity baseline, test whether a [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter) can estimate guide-star position and drift under noisy measurements and missing exposures. Compare with Hysteresis under identical simulated motion, latency and disturbances. Measure true field error, settling time and pulse activity. Review the model assumptions independently before adopting it. This experiment does not block Phase 1.
 
 ## Running the reference
 
-Run `python3 scripts/baseline.py` for the historical pilots and all eight ResistSwitch sequences. Run `python3 scripts/check.py` for the workspace and both pilots. No hardware is contacted.
+Run `python3 scripts/baseline.py` for the historical pilots and all eight ResistSwitch sequences. Run `python3 scripts/check.py` for the workspace, including the committed [Phase 2 traces](phase2.md). Rebuild those traces separately with `python3 scripts/phase2_reference.py`. No hardware is contacted.
 
 The [source manifest](reference/source.json) pins the [reviewed revision](https://github.com/open-astro/openastro-guider/tree/407a47ba30c7355bc850844abafdf7c4e12e79d1) and SHA-256 of each source file. The runner reads Git objects from `../openastro-guider` or a checkout named by `GUIDER_CPP`. This leaves the working tree untouched. A shallow checkout needs the pinned commit. With no local checkout or Git, the runner retrieves the pinned files from GitHub over HTTPS and verifies them before compilation.
 

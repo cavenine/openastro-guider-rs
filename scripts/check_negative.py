@@ -12,9 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def check(work, fixture, test, diagnostic, change):
     path = work / "verification" / fixture
     original = path.read_bytes()
-    changed = json.loads(original)
-    change(changed)
-    path.write_text(json.dumps(changed))
+    if path.suffix == ".csv":
+        changed = original.decode().splitlines()
+        change(changed)
+        path.write_text("\n".join(changed) + "\n")
+    else:
+        changed = json.loads(original)
+        change(changed)
+        path.write_text(json.dumps(changed))
     command = ["cargo", "test", "--locked", "--offline", "--test", *test, "--", "--exact"]
     env = dict(os.environ, GA_001_CHILD="0")
     failure = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
@@ -34,6 +39,14 @@ def change_hysteresis(data):
 
 def change_resist_switch(data):
     data["switch-and-veto"][10][4] = False
+
+
+def corrupt_correction(step):
+    def change(rows):
+        fields = rows[step - 1].split(",")
+        fields[4] = "99"
+        rows[step - 1] = ",".join(fields)
+    return change
 
 
 def change_gap(data):
@@ -56,3 +69,9 @@ if __name__ == "__main__":
         check(work, "fixtures/resist-switch/observed.json",
               ["resist_switch", "reproduces_resist_switch_trace"],
               "RS-001 switch-and-veto step 11", change_resist_switch)
+
+        check(work, "fixtures/filters/observed.csv", ["filters", "pinned_outputs"],
+              "row 11 expected 99", corrupt_correction(11))
+        check(work, "fixtures/predictive-pec/observed.csv",
+              ["predictive_pec", "pinned_predictions"],
+              "PEC step 91 expected 99", corrupt_correction(91))
