@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 0 complete · Phase 1 in progress**
+**Updated December 31, 2026 · Phase 1 complete · Phase 2 ready to start**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust matches all ten reviewed Hysteresis corrections. The Rust Guiding Assistant finishes all four synthetic cases, including the gap that stalls C++. The Rust daemon cannot guide a telescope yet.
 
-**Next up** — Verify both pilots in [hosted continuous integration](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) including deliberate failure and recovery.
+**Next up** — Extend the guide algorithm tests beyond Hysteresis, starting with ResistSwitch.
 
 **Open decisions** — The reviewed gap-handling rule covers synthetic samples only. We still need evidence for other camera cadences.
 
@@ -31,7 +31,7 @@
 ## Major milestones
 
 - [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
-- [ ] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
+- [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
 - [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
@@ -50,7 +50,7 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 19/19 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
-| Rust pilot cases | 2 of 2 pass locally | Both locally and in CI |
+| Rust pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
 | Hysteresis mutation tests | Tests caught 17/17 changes | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
@@ -72,7 +72,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 1. Automated comparisons
 
-**In progress** — Both pilots pass locally. Independent review passed. Hosted CI is pending.
+**Complete · December 31, 2026** — Both pilots passed independently and in [hosted CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942). Extended coverage, mutation and fuzz checks passed locally and remain manual in CI.
 
 - [x] **Make failures easy to diagnose.**
   - [x] [Detect the first changed correction](crates/guider-algorithms/tests/hysteresis.rs) and report its step, expected value, actual value and units.
@@ -81,14 +81,14 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Run the [line coverage gate](scripts/coverage.py) and verify that a regression fails.
   - [x] Exercise the [minimum-move property](crates/guider-algorithms/tests/hysteresis.rs) with generated histories.
   - [x] Verify [branch coverage, mutation testing and fuzz infrastructure](docs/coverage.md#extended-checks) locally.
-- [ ] **Run both pilots repeatably.**
+- [x] **Run both pilots repeatably.**
   - [x] Compare both Rust pilots with reviewed expectations, including [both gap-test amplitudes](verification/fixtures/assistant-gap/README.md).
   - [x] [Independently review the implementations and coverage controls](verification/phase1-review.md).
-  - [ ] Run the same checks locally and in CI. Show that a deliberate mismatch fails and the restored cases pass.
+  - [x] Confirm [deliberate failure and recovery](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) for both pilots locally and on GitHub.
 
 ### Phase 2. Guide algorithms
 
-**Planned** — Convert measured motion into reliable corrections for both mount axes.
+**Ready to start** — Convert measured motion into reliable corrections for both mount axes.
 
 - [ ] **Match the reviewed controller behavior.**
   - [ ] Cover Hysteresis, ResistSwitch, Identity, Lowpass, Lowpass2 and ZFilter.
@@ -214,6 +214,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 | Date | Decision | Evidence |
 |---|---|---|
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
+| 2026-12-31 | Phase 1 passed. GitHub detected both induced mismatches and confirmed recovery on commit `11176b3`. | [Hosted run](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) · [Independent review](verification/phase1-review.md) |
 | 2026-12-31 | Phase 1 started. Rust matched HYS-001 and identified a deliberately changed seventh output. | [Pilot checks](verification/fixtures/hysteresis/README.md) · [Coverage policy](docs/coverage.md) |
 | 2026-12-31 | Phase 0 passed. Phase 1 can begin. The general gap threshold and daemon responsiveness remain open. | [Exit record](verification/README.md) · [Independent gap review](verification/fixtures/assistant-gap/review.md) |
 

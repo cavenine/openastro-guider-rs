@@ -12,7 +12,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 1 · GA-001 | [Reviewed](phase1-review.md) | [Rust results](fixtures/assistant-gap/README.md) match both reviewed amplitudes. Review window progress and the three [failure controls](../crates/guider-core/tests/assistant.rs). |
 | Phase 1 · Coverage | [Reviewed](phase1-review.md) | [Line and branch gates, Hysteresis mutations and assistant fuzz smoke](../docs/coverage.md) ran locally. Check scope and negative controls. |
 | Phase 1 · Independent review | Reviewed · Codex phase1_review · 2026-12-31 | [Both pilots and local coverage approved](phase1-review.md). The [assistant runner fix](phase1-review.md#ga-001-runner-regression) passed a deliberate mismatch and recovery check. Repeat in hosted CI. |
-| Phase 1 · CI | Hosted run pending | Verify the [workflow](../.github/workflows/verification.yml) on both pilots with deliberate failure and recovery. Record the run link and commit. |
+| Phase 1 · CI | Passed · 2026-12-31 | [Run 53050275942](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) on `11176b36e640607ad7f1f900f9fc458730a54a25` detected the HYS-001 step 7 and GA-001 Dec mismatches and passed both restored cases. Extended checks passed locally. |
+| Phase 2 · ResistSwitch | Ready | Extract signed reversal and history cases from the pinned C++ kernel and tests. Record reproducible inputs, settings and expected outputs for independent review before implementing Rust. |
 
 ## Future investigation
 
