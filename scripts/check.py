@@ -1,0 +1,24 @@
+"""Run workspace checks and historical pilots from any working directory."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+os.chdir(Path(__file__).resolve().parents[1])
+if not shutil.which("cargo"):
+    os.environ["PATH"] += os.pathsep + str(Path.home() / ".cargo/bin")
+for tool in ("cargo", os.environ.get("CXX", "c++")):
+    if not shutil.which(tool):
+        sys.exit(f"Missing {tool}. See README.md for prerequisites.")
+for args in (
+    ["cargo", "fmt", "--all", "--", "--check"],
+    ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
+    ["cargo", "test", "--workspace", "--locked"],
+    [sys.executable, "scripts/baseline.py"],
+):
+    print("+", *args, flush=True)
+    result = subprocess.run(args)
+    if result.returncode:
+        sys.exit(result.returncode)
+print("Workspace and reference checks passed. Rust HYS-001 and GA-001 passed locally.")

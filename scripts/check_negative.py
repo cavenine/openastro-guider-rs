@@ -1,0 +1,51 @@
+"""Demonstrate real fixture mismatches and recovery in a disposable workspace."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def check(work, fixture, test, diagnostic, change):
+    path = work / "verification" / fixture
+    original = path.read_bytes()
+    changed = json.loads(original)
+    change(changed)
+    path.write_text(json.dumps(changed))
+    command = ["cargo", "test", "--locked", "--offline", "--test", *test, "--", "--exact"]
+    env = dict(os.environ, GA_001_CHILD="0")
+    failure = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+    if failure.returncode == 0 or diagnostic not in failure.stdout:
+        raise SystemExit(f"Expected {diagnostic}\n{failure.stdout}\n{failure.stderr}")
+    print(f"Detected {diagnostic}", flush=True)
+    path.write_bytes(original)
+    recovered = subprocess.run(command, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
+    if recovered.returncode or "1 passed" not in recovered.stdout:
+        raise SystemExit(f"Recovery failed for {fixture}\n{recovered.stdout}")
+    print(f"Recovered {fixture}", flush=True)
+
+
+def change_hysteresis(data):
+    data["HYS-001"]["corrections_px"][6] = 0.13482
+
+
+def change_gap(data):
+    data[3]["dec_px"] = 0.25
+
+
+if __name__ == "__main__":
+    if not shutil.which("cargo"):
+        os.environ["PATH"] += os.pathsep + str(Path.home() / ".cargo/bin")
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for file in ["Cargo.toml", "Cargo.lock"]:
+            shutil.copyfile(ROOT / file, work / file)
+        for folder in ["crates", "verification/reference", "verification/fixtures"]:
+            shutil.copytree(ROOT / folder, work / folder)
+        check(work, "reference/observed.json", ["hysteresis", "reproduces_reviewed_cpp_trace"],
+              "HYS-001 step 7: expected 0.13482 px", change_hysteresis)
+        check(work, "fixtures/assistant-gap/expected.json", ["assistant", "reviewed_signals"],
+              "GA-001 dec_px: expected 0.25", change_gap)

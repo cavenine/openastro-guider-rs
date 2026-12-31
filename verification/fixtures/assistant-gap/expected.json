@@ -1,0 +1,6 @@
+[
+  {"gap":false,"amplitude":1.0,"windows":[[0,120],[60,180],[120,240],[180,300]],"estimate_px":0.7071953833057562,"dec_px":0.2,"ra_px":0.13,"seeing_based":false},
+  {"gap":true,"amplitude":1.0,"windows":[[61,181],[121,240]],"estimate_px":0.7119767418316091,"dec_px":0.2,"ra_px":0.13,"seeing_based":false},
+  {"gap":false,"amplitude":0.2132,"windows":[[0,120],[60,180],[120,240],[180,300]],"estimate_px":0.15077405572078723,"dec_px":0.25,"ra_px":0.1625,"seeing_based":true},
+  {"gap":true,"amplitude":0.2132,"windows":[[61,181],[121,240]],"estimate_px":0.15179344135849906,"dec_px":0.30,"ra_px":0.195,"seeing_based":true}
+]

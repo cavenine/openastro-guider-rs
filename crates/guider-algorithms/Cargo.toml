@@ -1,0 +1,10 @@
+[package]
+name = "guider-algorithms"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Mathematical guide algorithms"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+proptest = { version = "1", default-features = false, features = ["std"] }

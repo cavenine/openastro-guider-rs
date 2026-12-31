@@ -1,0 +1,33 @@
+# Work queue
+
+See [project status](../STATUS.md) for phase progress and release readiness. Choose the first ready task you can complete independently. Record who is working, the date and affected paths. Leave reproducible evidence and a concrete next action when handing off. Respect existing work. The queue is local until a shared tracker exists.
+
+| ID | Status | Task and completion evidence |
+|---|---|---|
+| HYS-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Preserve approved](fixtures/hysteresis/review.md). All ten corrections agree exactly. Compare the future Rust trace to the table. |
+| GA-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Correct approved for the synthetic pilot](fixtures/assistant-gap/review.md). Check both amplitudes and exact windows. General gap policy remains open. |
+| Audit review | Reviewed · Codex phase0_review · 2026-12-31 | [Triage accepted](audit-review.md). All 46 IDs mapped once. Pin each experiment before promotion and keep unresolved investigations open. |
+| Phase 0 exit | Passed · 2026-12-31 | The [pinned calculations](reference/source.json) reproduced both historical outcomes. Both independent pilot verdicts and the 46-report ownership map meet the [exit criteria](../docs/design.md#9-implementation-sequence). Approval covers only the reviewed cases. |
+| Phase 1 · HYS-001 | [Reviewed](phase1-review.md) | [Rust trace and mismatch tests](../crates/guider-algorithms/tests/hysteresis.rs) pass. Review against the independently approved trace. |
+| Phase 1 · GA-001 | [Reviewed](phase1-review.md) | [Rust results](fixtures/assistant-gap/README.md) match both reviewed amplitudes. Review window progress and the three [failure controls](../crates/guider-core/tests/assistant.rs). |
+| Phase 1 · Coverage | [Reviewed](phase1-review.md) | [Line and branch gates, Hysteresis mutations and assistant fuzz smoke](../docs/coverage.md) ran locally. Check scope and negative controls. |
+| Phase 1 · Independent review | Reviewed · Codex phase1_review · 2026-12-31 | [Both pilots and local coverage approved](phase1-review.md). The [assistant runner fix](phase1-review.md#ga-001-runner-regression) passed a deliberate mismatch and recovery check. Repeat in hosted CI. |
+| Phase 1 · CI | Hosted run pending | Verify the [workflow](../.github/workflows/verification.yml) on both pilots with deliberate failure and recovery. Record the run link and commit. |
+
+## Future investigation
+
+**Kalman filtering** · After the parity baseline, test whether a [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter) can estimate guide-star position and drift under noisy measurements and missing exposures. Compare with Hysteresis under identical simulated motion, latency and disturbances. Measure true field error, settling time and pulse activity. Review the model assumptions independently before adopting it. This experiment does not block Phase 1.
+
+## Running the reference
+
+Run `python3 scripts/baseline.py` for both historical cases. Run `python3 scripts/check.py` for the workspace and both pilots. No hardware is contacted.
+
+The [source manifest](reference/source.json) pins the [reviewed revision](https://github.com/open-astro/openastro-guider/tree/407a47ba30c7355bc850844abafdf7c4e12e79d1) and SHA-256 of each source file. The runner reads Git objects from `../openastro-guider` or a checkout named by `GUIDER_CPP`. This leaves the working tree untouched. A shallow checkout needs the pinned commit. With no local checkout or Git, the runner retrieves the pinned files from GitHub over HTTPS and verifies them before compilation.
+
+The [driver](reference/pilots.cpp) calls the original calculation functions. A minimal `phd.h` supplies standard headers without wxWidgets. The driver resets the Hysteresis state directly. The gap case tests a function in a bounded child process. Neither test exercises the entire daemon.
+
+## Evidence so far
+
+The [historical observations](reference/observed.json) were recorded with GCC 15.2.0 on Linux using C++17, -O2 and floating-point contraction disabled. HYS-001 produced ten corrections in pixels. GA-001 returned 0.2 pixels on the complete series and exceeded a one-second watchdog with missing samples. The comparison uses exact numeric equality for the recorded doubles. The reviews above record the independent expectations. Rust must terminate on the gap case and return the reviewed recommendation.
+
+Fresh observations and compiler information go to ignored `reports/baseline.json`. Check command status before using the report. A changed output, crash, control timeout or unexpected gap return fails the command. Keep observations separate from approved Rust expectations. Use `scenarios/` for future simulations, `differential/` for comparators and `replay/` for replay tools. Private recordings belong under ignored `replay/local/`.

@@ -1,0 +1,11 @@
+/target/
+/verification/reports/
+/verification/replay/local/
+.DS_Store
+
+# Local JetBrains project settings
+/.idea/
+
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/corpus/

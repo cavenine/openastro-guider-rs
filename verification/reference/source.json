@@ -1,0 +1,11 @@
+{
+  "revision": "407a47ba30c7355bc850844abafdf7c4e12e79d1",
+  "sha256": {
+    "guide_algorithm_kernels.cpp": "ac978d042986b0a5da256d9cafab0281b1b7d4ec80e254c2b72615c14276a4e2",
+    "guide_algorithm_kernels.h": "cfe8afcf75af1707128ed3490be2426aa1cf8775cea2a0a3215cb5be244325ae",
+    "guiding_stats.cpp": "1b954252c4b2a651d21eab51c418493327ac7a8d2705f1f3cafd008b42921ce7",
+    "guiding_stats.h": "2deaf06e0ec38b744e7fffc64d54289cbad4d8b95f466057de9e0c7eaac584f8",
+    "guiding_assistant_math.cpp": "6910d92b60c7447dc6a1bd94f206e79f030bfec1f642d656ea2580ef9084083b",
+    "guiding_assistant_math.h": "de7adde96b7da76e360fde81edc123eac820ed3b61885498d6c3d90c9041c5f8"
+  }
+}

@@ -1,0 +1,220 @@
+# OpenAstro Guider RS · Project status
+
+**Updated December 31, 2026 · Phase 0 complete · Phase 1 in progress**
+
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust matches all ten reviewed Hysteresis corrections. The Rust Guiding Assistant finishes all four synthetic cases, including the gap that stalls C++. The Rust daemon cannot guide a telescope yet.
+
+**Next up** — Verify both pilots in [hosted continuous integration](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) including deliberate failure and recovery.
+
+**Open decisions** — The reviewed gap-handling rule covers synthetic samples only. We still need evidence for other camera cadences.
+
+## Contents
+
+- [Major milestones](#major-milestones)
+- [Test coverage](#test-coverage)
+- [Phase checklist](#phase-checklist)
+  - [0 · Scientific baseline](#phase-0-scientific-baseline)
+  - [1 · Automated comparisons](#phase-1-automated-comparisons)
+  - [2 · Guide algorithms](#phase-2-guide-algorithms)
+  - [3 · Image processing](#phase-3-image-processing)
+  - [4 · Star detection and tracking](#phase-4-star-detection-and-tracking)
+  - [5 · Calibration](#phase-5-calibration)
+  - [6 · Guiding state machine](#phase-6-guiding-state-machine)
+  - [7 · Equipment and Alpaca](#phase-7-equipment-and-alpaca)
+  - [8 · Daemon and client compatibility](#phase-8-daemon-and-client-compatibility)
+  - [9 · Closed-loop simulation](#phase-9-closed-loop-simulation)
+  - [10 · Shadow deployment](#phase-10-shadow-deployment)
+  - [11 · Supervised imaging](#phase-11-supervised-imaging)
+  - [12 · Production adoption](#phase-12-production-adoption)
+- [Decisions and evidence](#decisions-and-evidence)
+
+## Major milestones
+
+- [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
+- [ ] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
+- [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
+- [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
+- [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
+- [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
+- [ ] **General availability** · [Phase 12](#phase-12-production-adoption) — Production replacement and rollback have been demonstrated.
+
+Alpha, Beta and general availability are proposed release targets. The [design](docs/design.md#9-implementation-sequence) defines phase completion. The checklists below break each outcome into smaller steps. Checked items have supporting evidence. An empty box means the outcome is still unverified.
+
+## Test coverage
+
+**103 of 103 measured Rust lines and 20 of 20 measured branch outcomes executed.** This covers two pilots and the placeholder daemon. Most of the guider remains unimplemented.
+
+| Measure | Local result | Target |
+|---|---|---|
+| Workspace lines | 103/103 · 100% | At least 95% with no regression |
+| [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 19/19 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
+| [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
+| [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
+| Rust pilot cases | 2 of 2 pass locally | Both locally and in CI |
+| Hysteresis mutation tests | Tests caught 17/17 changes | Investigate survivors |
+| Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
+
+The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. State transitions, equipment recovery and API compatibility remain unmeasured.
+
+## Phase checklist
+
+### Phase 0. Scientific baseline
+
+**Complete · December 31, 2026** — We can distinguish behavior to preserve from defects to correct.
+
+- [x] **Reproduce the historical calculations.**
+  - [x] Pin the [C++ source revision and checksums](verification/reference/source.json).
+  - [x] Reproduce [ten corrections, the control result and the timeout](verification/reference/observed.json) with the [isolated runner](scripts/baseline.py).
+- [x] **Review what Rust should do.**
+  - [x] Assign owners and proposed classifications to [all 46 audit reports](verification/audit-review.md).
+  - [x] Approve the [Hysteresis correction sequence](verification/fixtures/hysteresis/review.md) including reset and threshold behavior.
+  - [x] Approve the [Guiding Assistant gap example](verification/fixtures/assistant-gap/review.md) including a second signal that exposes incorrect window selection.
+
+### Phase 1. Automated comparisons
+
+**In progress** — Both pilots pass locally. Independent review passed. Hosted CI is pending.
+
+- [x] **Make failures easy to diagnose.**
+  - [x] [Detect the first changed correction](crates/guider-algorithms/tests/hysteresis.rs) and report its step, expected value, actual value and units.
+  - [x] [Distinguish a wrong result, a failed process and a timeout](crates/guider-core/tests/assistant.rs).
+- [x] **Measure test coverage and effectiveness.**
+  - [x] Run the [line coverage gate](scripts/coverage.py) and verify that a regression fails.
+  - [x] Exercise the [minimum-move property](crates/guider-algorithms/tests/hysteresis.rs) with generated histories.
+  - [x] Verify [branch coverage, mutation testing and fuzz infrastructure](docs/coverage.md#extended-checks) locally.
+- [ ] **Run both pilots repeatably.**
+  - [x] Compare both Rust pilots with reviewed expectations, including [both gap-test amplitudes](verification/fixtures/assistant-gap/README.md).
+  - [x] [Independently review the implementations and coverage controls](verification/phase1-review.md).
+  - [ ] Run the same checks locally and in CI. Show that a deliberate mismatch fails and the restored cases pass.
+
+### Phase 2. Guide algorithms
+
+**Planned** — Convert measured motion into reliable corrections for both mount axes.
+
+- [ ] **Match the reviewed controller behavior.**
+  - [ ] Cover Hysteresis, ResistSwitch, Identity, Lowpass, Lowpass2 and ZFilter.
+  - [ ] Exercise thresholds, reversals, resets and settings changes.
+- [ ] **Check long-running prediction.**
+  - [ ] Test Predictive PEC through dithers and history buffer rollover.
+  - [ ] Resolve or document every difference in the reference algorithm scenarios.
+
+### Phase 3. Image processing
+
+**Planned** — Produce trustworthy measurements from raw guide-camera frames.
+
+- [ ] **Build a repeatable image collection.**
+  - [ ] Include synthetic frames with known pixel values and representative real frames.
+  - [ ] Cover noise, saturated pixels, hot pixels and uneven frame dimensions.
+- [ ] **Verify each processing step.**
+  - [ ] Check dark subtraction, defect maps, binning and filtering.
+  - [ ] Compare processed images with reviewed reference values across the collection.
+
+### Phase 4. Star detection and tracking
+
+**Planned** — Measure movement accurately even when reported tracking error looks small.
+
+- [ ] **Find and follow individual stars.**
+  - [ ] Validate position, brightness, saturation and rejection of empty sky.
+  - [ ] Exercise star loss and recovery near frame edges.
+- [ ] **Verify multi-star accuracy.**
+  - [ ] Compare single-star and multi-star estimates against known field motion.
+  - [ ] Check true displacement and mean lock offset alongside reported tracking error.
+
+### Phase 5. Calibration
+
+**Planned** — Translate camera motion into the correct mount directions and pulse lengths.
+
+- [ ] **Measure both axes.**
+  - [ ] Check rates, angles and direction under drift, backlash and failed pulses.
+  - [ ] Test mirrored views, different declinations and non-square measured axes.
+- [ ] **Keep calibration valid as the telescope moves.**
+  - [ ] Exercise meridian flips, real rotation and coordinate-only rotator synchronization.
+  - [ ] Verify calibration reuse, invalidation and failure recovery against reviewed cases.
+
+### Phase 6. Guiding state machine
+
+**Planned** — Replay a complete guiding session without a UI or physical equipment.
+
+- [ ] **Coordinate a session.**
+  - [ ] Cover capture, guiding, pause, dithering, settling and stop.
+  - [ ] Exercise star recovery, delayed completions and cancellation.
+- [ ] **Replay recorded sessions deterministically.**
+  - [ ] Supply recorded frames, timestamps, commands and device results.
+  - [ ] Compare events and requested pulses in order. Review every decision difference.
+
+### Phase 7. Equipment and Alpaca
+
+**Planned** — Operate simulated equipment through the same ASCOM Alpaca interface used in the field.
+
+- [ ] **Exercise equipment operations.**
+  - [ ] Connect a simulated camera, mount and rotator without vendor libraries.
+  - [ ] Confirm commanded state against observed device responses.
+- [ ] **Recover from faults.**
+  - [ ] Restore the full sensor after losing a star in a cropped exposure.
+  - [ ] Test partial writes, connection loss, failed pulses and late responses.
+
+### Phase 8. Daemon and client compatibility
+
+**Planned · Alpha target** — Trial the Rust daemon as a replacement in a test environment.
+
+- [ ] **Keep existing clients working.**
+  - [ ] Run ARA and AlpacaBridge integration scenarios without changing either client or bridge.
+  - [ ] Check JSON-RPC commands, event order, errors, ports and HTTP image endpoints.
+  - [ ] Verify that slow, disconnected and reconnecting clients leave guiding uninterrupted.
+- [ ] **Test the proposed drop-in installation.**
+  - [ ] Check profile, calibration, dark library and defect map migration on copies.
+  - [ ] Check guide logs with OpenAstro Guide Insight.
+  - [ ] Trial Linux ARM64 and x86-64 packages, service startup and switching back to C++.
+
+### Phase 9. Closed-loop simulation
+
+**Planned** — Measure how each correction changes the next camera frame.
+
+- [ ] **Compare independently evolving simulations.**
+  - [ ] Give both engines the same starting conditions and disturbances.
+  - [ ] Exercise seeing, wind, periodic error, drift, backlash and camera latency.
+- [ ] **Evaluate performance against agreed targets.**
+  - [ ] Define acceptable field motion, peak excursions, recovery times and command latency before the comparison.
+  - [ ] Publish results and investigate missed targets.
+
+### Phase 10. Shadow deployment
+
+**Planned** — Observe real sessions with the existing C++ daemon controlling the mount.
+
+- [ ] **Isolate the Rust observer.**
+  - [ ] Verify it cannot issue physical commands or delay the active guider.
+  - [ ] Feed both engines the same observations and command timeline.
+- [ ] **Explain field differences.**
+  - [ ] Turn the first unexplained difference in each session into a reproducible case.
+  - [ ] Resolve or approve differences before granting Rust control of hardware.
+
+### Phase 11. Supervised imaging
+
+**Planned · Beta target** — Demonstrate real imaging sessions with Rust controlling the equipment.
+
+- [ ] **Prepare a supervised trial.**
+  - [ ] Confirm operator authorization, exclusive control, stop procedure and fallback.
+  - [ ] Check calibration, pulse direction and star recovery on the test setup.
+- [ ] **Complete supervised sessions.**
+  - [ ] Exercise guiding, dithering, settling and recovery during imaging.
+  - [ ] Review guiding logs and resulting images for tracking quality and operational failures.
+
+### Phase 12. Production adoption
+
+**Planned · General availability target** — Decide when Rust can replace the current daemon for routine observing.
+
+- [ ] **Demonstrate reliable operation.**
+  - [ ] Review unattended session results, restart behavior and remaining operational risks.
+  - [ ] Document supported configurations, known limitations and troubleshooting.
+- [ ] **Prove the migration is reversible.**
+  - [ ] Rehearse upgrade and rollback with saved configuration and calibration data.
+  - [ ] Record the release decision and conditions for retiring the C++ service.
+
+## Decisions and evidence
+
+| Date | Decision | Evidence |
+|---|---|---|
+| 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
+| 2026-12-31 | Phase 1 started. Rust matched HYS-001 and identified a deliberately changed seventh output. | [Pilot checks](verification/fixtures/hysteresis/README.md) · [Coverage policy](docs/coverage.md) |
+| 2026-12-31 | Phase 0 passed. Phase 1 can begin. The general gap threshold and daemon responsiveness remain open. | [Exit record](verification/README.md) · [Independent gap review](verification/fixtures/assistant-gap/review.md) |
+
+[Back to contents](#contents) · [Agent work queue](verification/README.md) · [Design and phase criteria](docs/design.md#9-implementation-sequence)

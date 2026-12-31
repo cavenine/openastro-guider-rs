@@ -1,0 +1,8 @@
+{
+  "id": "GA-001",
+  "last_second": 300,
+  "omit_inclusive_s": [61, 120],
+  "arcsec_per_px": 3.87,
+  "fallback_px": 0.2,
+  "watchdog_s": 1
+}

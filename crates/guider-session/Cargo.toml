@@ -1,0 +1,6 @@
+[package]
+name = "guider-session"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Equipment orchestration and timing"

@@ -1,0 +1,21 @@
+[package]
+name = "guider-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+guider-core = { path = "../crates/guider-core" }
+
+[[bin]]
+name = "assistant_windows"
+path = "fuzz_targets/assistant_windows.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

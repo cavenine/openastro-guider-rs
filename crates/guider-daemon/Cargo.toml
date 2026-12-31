@@ -1,0 +1,6 @@
+[package]
+name = "guider-daemon"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Process lifecycle and service integration"

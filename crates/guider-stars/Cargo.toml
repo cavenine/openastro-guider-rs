@@ -1,0 +1,6 @@
+[package]
+name = "guider-stars"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Centroids, SNR, HFD, star selection, multi-star tracking"

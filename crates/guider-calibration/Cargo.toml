@@ -1,0 +1,6 @@
+[package]
+name = "guider-calibration"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Calibration state machine and transformations"

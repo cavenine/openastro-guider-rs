@@ -1,0 +1,6 @@
+[package]
+name = "guider-simulator"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Synthetic equipment and telescope dynamics"
