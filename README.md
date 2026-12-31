@@ -18,7 +18,7 @@ From the project root run `python3 scripts/check.py`. Use Python 3.10+, stable R
 
 For the Rust line coverage gate run `python3 scripts/coverage.py`. See [coverage tools and targets](docs/coverage.md) for setup.
 
-The [reference runner](verification/README.md#running-the-reference) reads six pinned files from a local Git checkout or downloads and checksum-verifies them from GitHub. It builds only isolated calculations in a temporary directory. A reported GA-001 timeout is the expected historical failure. The Rust Hysteresis pilot must match the reviewed trace. The Rust Guiding Assistant pilot must terminate and match its independently reviewed recommendations.
+The [reference runner](verification/README.md#running-the-reference) reads six pinned files from a local Git checkout or downloads and checksum-verifies them from GitHub. It builds only isolated calculations in a temporary directory. A reported GA-001 timeout is the expected historical failure. The Rust Hysteresis and [ResistSwitch](verification/fixtures/resist-switch/README.md) controllers must match their reviewed traces. The Rust Guiding Assistant pilot must terminate and match its independently reviewed recommendations.
 
 ## Continuous integration
 

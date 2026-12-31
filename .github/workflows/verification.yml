@@ -31,7 +31,7 @@ jobs:
         run: |
           rustup default stable
           rustup component add rustfmt clippy
-      - name: Verify both pilots and the C++ reference
+      - name: Verify guiding cases and the C++ reference
         run: python3 scripts/check.py
       - name: Require deliberate mismatch detection and recovery
         run: python3 scripts/check_negative.py
@@ -44,6 +44,6 @@ jobs:
           rustup toolchain install nightly --profile minimal --component llvm-tools-preview
           python3 scripts/coverage.py --branches
           cargo install --locked cargo-mutants --version 27.1.0
-          cargo mutants --file crates/guider-algorithms/src/lib.rs -o target/mutation
+          cargo mutants --file "crates/guider-algorithms/src/*.rs" -o target/mutation
           cargo install --locked cargo-fuzz --version 0.13.2
           cargo +nightly fuzz run assistant_windows -- -runs=10000 -seed=4101 -timeout=3

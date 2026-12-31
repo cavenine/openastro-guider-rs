@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 1 complete · Phase 2 ready to start**
+**Updated December 31, 2026 · Phase 1 complete · Phase 2 in progress**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust matches all ten reviewed Hysteresis corrections. The Rust Guiding Assistant finishes all four synthetic cases, including the gap that stalls C++. The Rust daemon cannot guide a telescope yet.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust matches all ten reviewed Hysteresis corrections and 92 ResistSwitch decisions in local tests. The Rust Guiding Assistant finishes all four synthetic cases, including the gap that stalls C++. The Rust daemon cannot guide a telescope yet.
 
-**Next up** — Extend the guide algorithm tests beyond Hysteresis, starting with ResistSwitch.
+**Next up** — Capture the Identity controller contract and extend the reference cases to Lowpass.
 
 **Open decisions** — The reviewed gap-handling rule covers synthetic samples only. We still need evidence for other camera cadences.
 
@@ -42,16 +42,17 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**103 of 103 measured Rust lines and 20 of 20 measured branch outcomes executed.** This covers two pilots and the placeholder daemon. Most of the guider remains unimplemented.
+**176 of 176 measured Rust lines and 40 of 40 measured branch outcomes executed.** This covers two guide algorithms, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 103/103 · 100% | At least 95% with no regression |
+| Workspace lines | 176/176 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 19/19 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
+| [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
-| Rust pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
-| Hysteresis mutation tests | Tests caught 17/17 changes | Investigate survivors |
+| Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
+| Guide algorithm mutation tests | 51/51 compilable changes caught · 2 unbuildable | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
 The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. State transitions, equipment recovery and API compatibility remain unmeasured.
@@ -88,10 +89,12 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 2. Guide algorithms
 
-**Ready to start** — Convert measured motion into reliable corrections for both mount axes.
+**In progress** — Convert measured motion into reliable corrections for both mount axes.
 
 - [ ] **Match the reviewed controller behavior.**
-  - [ ] Cover Hysteresis, ResistSwitch, Identity, Lowpass, Lowpass2 and ZFilter.
+  - [x] Match the [Hysteresis pilot](verification/fixtures/hysteresis/review.md).
+  - [x] Match [ResistSwitch](verification/fixtures/resist-switch/README.md) on eight reviewed sequences and [3,473 independently generated inputs](verification/fixtures/resist-switch/implementation-review.md).
+  - [ ] Verify Identity, Lowpass, Lowpass2 and ZFilter.
   - [ ] Exercise thresholds, reversals, resets and settings changes.
 - [ ] **Check long-running prediction.**
   - [ ] Test Predictive PEC through dithers and history buffer rollover.
@@ -214,6 +217,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 | Date | Decision | Evidence |
 |---|---|---|
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
+| 2026-12-31 | Phase 2 started. Rust matched the pinned ResistSwitch kernel locally. | [Independent expectations](verification/fixtures/resist-switch/review.md) · [Tests](crates/guider-algorithms/tests/resist_switch.rs) |
 | 2026-12-31 | Phase 1 passed. GitHub detected both induced mismatches and confirmed recovery on commit `11176b3`. | [Hosted run](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) · [Independent review](verification/phase1-review.md) |
 | 2026-12-31 | Phase 1 started. Rust matched HYS-001 and identified a deliberately changed seventh output. | [Pilot checks](verification/fixtures/hysteresis/README.md) · [Coverage policy](docs/coverage.md) |
 | 2026-12-31 | Phase 0 passed. Phase 1 can begin. The general gap threshold and daemon responsiveness remain open. | [Exit record](verification/README.md) · [Independent gap review](verification/fixtures/assistant-gap/review.md) |

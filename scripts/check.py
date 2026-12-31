@@ -21,4 +21,4 @@ for args in (
     result = subprocess.run(args)
     if result.returncode:
         sys.exit(result.returncode)
-print("Workspace and reference checks passed. Rust HYS-001 and GA-001 passed locally.")
+print("Workspace and reference checks passed. Rust HYS-001, GA-001 and RS-001 passed locally.")

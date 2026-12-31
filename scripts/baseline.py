@@ -1,4 +1,4 @@
-"""Run the two isolated C++ reference cases without changing the reference checkout."""
+"""Run isolated C++ reference cases without changing the reference checkout."""
 import hashlib
 import json
 import math
@@ -33,6 +33,32 @@ def snapshot(dest):
 def run(binary, mode, lines, timeout=5):
     return sp.check_output([binary, mode], text=True, timeout=timeout,
                            input="\n".join(lines) + "\n").splitlines()
+
+
+def resist_traces(binary):
+    fixture = V / "fixtures/resist-switch"
+    cases = json.loads((fixture / "case.json").read_text())["cases"]
+    vetoes = ["None", "BelowMinMove", "NotCompelling", "NotGettingWorse", "Overshoot"]
+    traces = {}
+    for case in cases:
+        lines = [f"{case['min_px']} {case['gain']} {int(case['fast'])}"]
+        for step in case["steps"]:
+            if isinstance(step, dict):
+                (key, value), = step.items()
+                lines.append(f"{key} {int(value) if key == 'fast' else value}")
+            else:
+                lines.append(str(step))
+        rows = []
+        for line in run(binary, "resist", lines):
+            result, side, veto, fast, switched, *history = line.split()
+            if len(history) != 10:
+                raise SystemExit("RS-001 malformed history")
+            rows.append([float(result), int(side), vetoes[int(veto)], bool(int(fast)),
+                         bool(int(switched)), list(map(float, history))])
+        if len(rows) != sum(isinstance(s, (int, float)) for s in case["steps"]):
+            raise SystemExit("RS-001 incomplete trace")
+        traces[case["name"]] = rows
+    return traces
 
 
 def measure(binary):
@@ -86,6 +112,18 @@ def main():
         sp.run([cxx, *flags, "-I", work, "-I", REF, REF / "pilots.cpp",
                 *sorted(work.glob("*.cpp")), "-o", binary], check=True)
         actual = measure(binary)
+        traces = resist_traces(binary)
+    trace_path = V / "reports/resist-switch.json"
+    trace_path.parent.mkdir(exist_ok=True)
+    trace_path.write_text(json.dumps(traces, allow_nan=False) + "\n")
+    reviewed = json.loads((V / "fixtures/resist-switch/observed.json").read_text())
+    if reviewed.keys() != traces.keys():
+        raise SystemExit("RS-001 case names differ")
+    for name, rows in traces.items():
+        for i, (want, got) in enumerate(zip(reviewed[name], rows, strict=True), 1):
+            if want != got:
+                raise SystemExit(f"RS-001 {name} step {i}: expected {want}, actual {got}")
+    print(f"RS-001: {sum(map(len, traces.values()))} reference steps matched")
     report = {"revision": REV, "compiler": sp.check_output([cxx, "--version"], text=True).splitlines()[0],
               "flags": flags, "observed": actual}
     output = V / "reports" / "baseline.json"

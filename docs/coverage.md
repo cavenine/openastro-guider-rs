@@ -43,10 +43,10 @@ rustup toolchain install nightly --profile minimal --component llvm-tools-previe
 cargo install --locked cargo-mutants --version 27.1.0
 cargo install --locked cargo-fuzz --version 0.13.2
 python3 scripts/coverage.py --branches
-cargo mutants --file crates/guider-algorithms/src/lib.rs -o target/mutation
+cargo mutants --file "crates/guider-algorithms/src/*.rs" -o target/mutation
 cargo +nightly fuzz run assistant_windows -- -runs=10000 -seed=4101 -timeout=3
 ```
 
 The branch gate rejects missed outcomes across instrumented workspace files and an empty overall branch report. Files without measurable branches supply no branch evidence. LLVM counts instrumented outcomes and does not establish all possible path combinations.
 
-Mutation scope currently covers only Hysteresis. The [fuzz target](../fuzz/fuzz_targets/assistant_windows.rs) generates bounded irregular timestamps and offsets. It checks finite scatter, advancing windows, minimum span and gap isolation. This smoke run does not establish physical accuracy or exhaust all inputs. Preserve reproducible failures outside the ignored corpus before changing the implementation.
+Mutation scope covers the guide algorithms crate. The [fuzz target](../fuzz/fuzz_targets/assistant_windows.rs) generates bounded irregular timestamps and offsets. It checks finite scatter, advancing windows, minimum span and gap isolation. This smoke run does not establish physical accuracy or exhaust all inputs. Preserve reproducible failures outside the ignored corpus before changing the implementation.

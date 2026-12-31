@@ -13,7 +13,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 1 · Coverage | [Reviewed](phase1-review.md) | [Line and branch gates, Hysteresis mutations and assistant fuzz smoke](../docs/coverage.md) ran locally. Check scope and negative controls. |
 | Phase 1 · Independent review | Reviewed · Codex phase1_review · 2026-12-31 | [Both pilots and local coverage approved](phase1-review.md). The [assistant runner fix](phase1-review.md#ga-001-runner-regression) passed a deliberate mismatch and recovery check. Repeat in hosted CI. |
 | Phase 1 · CI | Passed · 2026-12-31 | [Run 53050275942](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) on `11176b36e640607ad7f1f900f9fc458730a54a25` detected the HYS-001 step 7 and GA-001 Dec mismatches and passed both restored cases. Extended checks passed locally. |
-| Phase 2 · ResistSwitch | Ready | Extract signed reversal and history cases from the pinned C++ kernel and tests. Record reproducible inputs, settings and expected outputs for independent review before implementing Rust. |
+| Phase 2 · ResistSwitch | Reviewed locally · 2026-12-31 | [Eight reference traces](fixtures/resist-switch/review.md) and [independent Rust verification](fixtures/resist-switch/implementation-review.md) passed for validated settings and finite inputs. |
+| Phase 2 · Identity | Ready | Verify passthrough behavior against the pinned source and record the numerical contract, including signed zero. Review the cases before implementation. |
 
 ## Future investigation
 
@@ -21,7 +22,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 
 ## Running the reference
 
-Run `python3 scripts/baseline.py` for both historical cases. Run `python3 scripts/check.py` for the workspace and both pilots. No hardware is contacted.
+Run `python3 scripts/baseline.py` for the historical pilots and all eight ResistSwitch sequences. Run `python3 scripts/check.py` for the workspace and both pilots. No hardware is contacted.
 
 The [source manifest](reference/source.json) pins the [reviewed revision](https://github.com/open-astro/openastro-guider/tree/407a47ba30c7355bc850844abafdf7c4e12e79d1) and SHA-256 of each source file. The runner reads Git objects from `../openastro-guider` or a checkout named by `GUIDER_CPP`. This leaves the working tree untouched. A shallow checkout needs the pinned commit. With no local checkout or Git, the runner retrieves the pinned files from GitHub over HTTPS and verifies them before compilation.
 
@@ -31,4 +32,4 @@ The [driver](reference/pilots.cpp) calls the original calculation functions. A m
 
 The [historical observations](reference/observed.json) were recorded with GCC 15.2.0 on Linux using C++17, -O2 and floating-point contraction disabled. HYS-001 produced ten corrections in pixels. GA-001 returned 0.2 pixels on the complete series and exceeded a one-second watchdog with missing samples. The comparison uses exact numeric equality for the recorded doubles. The reviews above record the independent expectations. Rust must terminate on the gap case and return the reviewed recommendation.
 
-Fresh observations and compiler information go to ignored `reports/baseline.json`. Check command status before using the report. A changed output, crash, control timeout or unexpected gap return fails the command. Keep observations separate from approved Rust expectations. Use `scenarios/` for future simulations, `differential/` for comparators and `replay/` for replay tools. Private recordings belong under ignored `replay/local/`.
+Fresh pilot observations and compiler information go to ignored `reports/baseline.json`. The 92 ResistSwitch rows go to `reports/resist-switch.json`. Check command status before using the report. A changed output, crash, control timeout or unexpected gap return fails the command. Keep observations separate from approved Rust expectations. Use `scenarios/` for future simulations, `differential/` for comparators and `replay/` for replay tools. Private recordings belong under ignored `replay/local/`.

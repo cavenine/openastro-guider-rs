@@ -34,3 +34,4 @@ impl Hysteresis {
         self.previous_px
     }
 }
+pub mod resist_switch;

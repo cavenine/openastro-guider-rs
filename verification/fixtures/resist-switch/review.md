@@ -1,0 +1,13 @@
+# RS-001 independent specification review
+
+Codex rs_spec · 2026-12-31 · **Approve Preserve for all eight traces. Ready for Rust implementation.**
+
+I checked the [driver](../../reference/pilots.cpp) against the kernel, header, setter implementations and characterization tests at [407a47ba30c7355bc850844abafdf7c4e12e79d1](https://github.com/open-astro/openastro-guider/tree/407a47ba30c7355bc850844abafdf7c4e12e79d1). Reset clears direction and history. Assigning a valid minimum clears direction even when unchanged. Gain and fast mode retain both state fields.
+
+I independently evaluated [case.json](case.json) in Python with a ten-element deque initialized to zeros and neutral direction. For each offset in pixels, append before applying the strict below-minimum veto. A fast reversal or neutral start strictly above three minima replaces the deque with seven zeros and three copies of the input, clearing direction. Count entries above the minimum minus entries below its negative. With neutral direction or an opposing count, require at least three net votes and a strictly larger magnitude of the last three summed newest first than the first three summed oldest first. Commit the voted direction before checking for overshoot. Only a matching direction without a veto passes the signed input times gain.
+
+All 92 rows agreed with [observed.json](observed.json), including both flags and every retained offset. I counted 33 passes, 23 NotCompelling, 17 BelowMinMove, 16 Overshoot and 3 NotGettingWorse. In switch-and-veto measurement 11, three positive and seven negative entries select −1. The newest sum is about 3.4 versus 1.7 oldest. The +4 px input is then vetoed, leaving −1 selected. In neutral-fast, 0.75 px fails the strict fast threshold while its next larger binary64 value triggers both flags. Exact numeric equality with either sign of zero is appropriate for these ordered binary64 operations. There is no clock or seed.
+
+Run `python3 scripts/baseline.py` from the project root. Temporarily changing slow-reversal correction 3 to 0.376 px produced the first mismatch there against 0.375 px. `python3 scripts/check.py` passed with GCC 15.2.0 in an isolated copy of HEAD with the current scripts and verification files. A concurrent Rust test draft failed formatting in an earlier snapshot. Recheck the integrated workspace separately.
+
+Next compare every Rust measurement against the reviewed rows. These cases cover validated settings and the listed finite inputs only. The adjacent gain and fast updates in retune expose their combined effect. Separate setter tests would isolate failures. This verdict excludes invalid settings, nonfinite offsets, diagnostics, equipment and on-sky performance.

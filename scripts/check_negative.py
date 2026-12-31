@@ -32,6 +32,10 @@ def change_hysteresis(data):
     data["HYS-001"]["corrections_px"][6] = 0.13482
 
 
+def change_resist_switch(data):
+    data["switch-and-veto"][10][4] = False
+
+
 def change_gap(data):
     data[3]["dec_px"] = 0.25
 
@@ -49,3 +53,6 @@ if __name__ == "__main__":
               "HYS-001 step 7: expected 0.13482 px", change_hysteresis)
         check(work, "fixtures/assistant-gap/expected.json", ["assistant", "reviewed_signals"],
               "GA-001 dec_px: expected 0.25", change_gap)
+        check(work, "fixtures/resist-switch/observed.json",
+              ["resist_switch", "reproduces_resist_switch_trace"],
+              "RS-001 switch-and-veto step 11", change_resist_switch)
