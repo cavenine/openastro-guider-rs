@@ -71,7 +71,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Alpha · ALPHA-003 | Ready | Verify profile switching and persistence across daemon restarts. Compare migrated assets and calibrated measurements with the pinned reference. |
 | Alpha · ALPHA-004 | Ready | [ARA tuning wizard](ara-wizard-review.md) rejects forced calibration in the simulator. Start with known pulse response, no motion and cancellation, then verify the assistant, guided check and repeat-night path. |
 | Field preparation | Ready | [Collect normal C++ session evidence](field-night.md) privately. Full synchronized replay remains open. |
-| DESI-001 | Reviewed · 2027-01-01 | [Three finders](fixtures/desi/README.md) agreed on positions for 1,452 real cutouts. [Independent review](fixtures/desi/results-review.md) found seven shared deviations over a pixel. |
+| DESI-001 | Reviewed · 2027-01-01 | [Three finders](fixtures/desi/README.md) agreed on positions for 1,452 real cutouts. [Independent review](fixtures/desi/results-review.md) found seven shared deviations over a pixel. [Offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed on `1c54954` with 120 samples and 15 workspace negative controls. |
 | DESI-002 | Tested · 2027-01-01 | [Known pixel control](fixtures/desi/README.md) reproduced the fork across 121 cutouts. Only a test mask was applied. |
 | DESI-003 | Open | Investigate the remaining three disagreements and test the pixel hypothesis on independent data. Seek scientific review before automatic rejection of compact peaks. |
 

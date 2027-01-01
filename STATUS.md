@@ -270,6 +270,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2027-01-01 | [Real image comparisons](verification/fixtures/desi/README.md) and [offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed. Keep Phase 10 open for synchronized field evidence. |
 | 2027-01-01 | The fixed simulator passed with local x86-64 and remote ARM64 Bridge processes. Keep Alpha pending until saved captures, profile control and migration are verified. | [ARA trial](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) · [Review](verification/alpha-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53102682745) |
 | 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) |
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
