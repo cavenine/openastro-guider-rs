@@ -1,6 +1,6 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 5 complete · Phase 6 next**
+**Updated December 31, 2026 · Phase 5 complete · Phase 6 in progress**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust passed the reviewed controller, image, star and calibration tests. Six simulated calibrations matched the C++ pulse sequences and terminal results. The daemon cannot guide a telescope yet.
 
@@ -149,7 +149,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 6. Guiding state machine
 
-**Planned** — Replay a complete guiding session without a UI or physical equipment.
+**In progress** — Replay a complete guiding session without a UI or physical equipment.
 
 - [ ] **Coordinate a session.**
   - [ ] Cover capture, guiding, pause, dithering, settling and stop.

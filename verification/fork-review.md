@@ -8,6 +8,8 @@ I enumerated both issue states and the pull requests returned by the public GitH
 
 ## Open issues
 
+Phase 6 refresh on December 31 local time found four issue timestamp changes. The open set, issue titles and pinned code are unchanged. #346 carries the testing label and #355 awaits human review.
+
 - [#115](https://github.com/open-astro/openastro-guider/issues/115) Keep every client optional. Exercise disconnects, daemon startup and unattended operation in Phases 6–8.
 - [#142](https://github.com/open-astro/openastro-guider/issues/142) Reuse characterization and fault scenarios. Verify real displacement in addition to reported error before accepting a simulator result.
 - [#346](https://github.com/open-astro/openastro-guider/issues/346) Mechanical angle support landed in [#373](https://github.com/open-astro/openastro-guider/pull/373). Phase 5 must test a logical sync without motion and a real turn. The off-axis rig check remains open.
