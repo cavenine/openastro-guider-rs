@@ -69,13 +69,15 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Alpha · ALPHA-001 | Reviewed · 2027-01-01 | [ARA through Rust to Bridge](fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) passed on two Bridge architectures. [Independent review](alpha-review.md#reassessment-after-corrections) verified event ordering, cancellation and disconnect. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53102682745) passed on `8d1cc6a`. |
 | Alpha · ALPHA-002 | Ready | Verify saved captures against the fork and ARA. Check frame identity across consecutive sessions, error responses and image bytes using an isolated temporary directory. |
 | Alpha · ALPHA-003 | Ready | Verify profile switching and persistence across daemon restarts. Compare migrated assets and calibrated measurements with the pinned reference. |
-| Alpha · ALPHA-004 | Ready | [ARA tuning wizard](ara-wizard-review.md) rejects forced calibration in the simulator. Start with known pulse response, no motion and cancellation, then verify the assistant, guided check and repeat-night path. |
+| Alpha · ALPHA-004 | Ready | The Rust simulator rejects forced calibration requested by the [ARA tuning wizard](ara-wizard-review.md). Start with known pulse response, no motion and cancellation, then verify the assistant, guided check and repeat-night path. |
 | Field preparation | Ready | [Collect normal C++ session evidence](field-night.md) privately. Full synchronized replay remains open. |
 | DESI-001 | Reviewed · 2027-01-01 | [Three finders](fixtures/desi/README.md) agreed on positions for 1,452 real cutouts. [Independent review](fixtures/desi/results-review.md) found seven shared deviations over a pixel. [Offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed on `1c54954` with 120 samples and 15 workspace negative controls. |
 | DESI-002 | Tested · 2027-01-01 | [Known pixel control](fixtures/desi/README.md) reproduced the fork across 121 cutouts. Only a test mask was applied. |
 | DESI-003 | Open | Investigate the remaining three disagreements and test the pixel hypothesis on independent data. Seek scientific review before automatic rejection of compact peaks. |
 
 ## Future investigation
+
+**TUNE-001 through TUNE-005 · Proposed** · The [tuning checklist](../STATUS.md#future-guiding-and-tuning-goals) tracks adaptive duration, equipment history, continuous optimization, confidence and rollback. Preserve the [ALPHA-004 workflow](ara-wizard-review.md) as the comparison baseline. A first experiment for TUNE-004 could compare reported drift uncertainty with known simulated drift across exposure cadences and missing frames. When work starts, add a queue row under the selected ID with the hypothesis, baseline, reproducible check and evidence. Apply [scientific review](../.github/instructions/scientific-verification.instructions.md) to disputed models or acceptance thresholds.
 
 **Performance relative to upstream PHD2** · Match or improve true guiding performance. Compare the [pinned upstream revision](../docs/design.md) directly under matched settings and disturbances, then validate with field observations. Record regressions in motion, recovery or latency separately. The Phase 9 Identity result covers only the OpenAstro fork.
 

@@ -9,6 +9,7 @@ Start with [AGENTS.md](../AGENTS.md). Read every applicable row before working. 
 | Scientific research, disputed expectations, physical models or tolerance decisions | [Scientific verification and agent selection](../.github/instructions/scientific-verification.instructions.md) | [Audit map](../verification/audit.md) |
 | Test coverage, production changes or defect fixes | [Coverage policy](coverage.md) | [Status](../STATUS.md#test-coverage) |
 | Rust changes, architecture, timing, guiding math or dependencies | [Engine](../.github/instructions/engine.instructions.md) | [Workspace boundaries](design.md#4-proposed-rust-workspace) |
+| Calibration wizard, Guiding Assistant or automatic tuning | [Wizard behavior and API gaps](../verification/ara-wizard-review.md) | [Future tuning goals](../STATUS.md#future-guiding-and-tuning-goals) and [research queue](../verification/README.md#future-investigation) |
 | Camera, mount, rotator, API, client or session behavior | [Equipment and clients](../.github/instructions/equipment.instructions.md) | [API strategy](design.md#7-api-strategy) |
 
 When editing instructions, keep the root file and this index discoverable by Codex, Claude Code, Copilot and Cursor. Client adapters point here. They carry no separate project policy.

@@ -29,6 +29,7 @@ Resolve findings against the evidence, rerun affected checks and request a fresh
 
 At handoff, check [STATUS.md](STATUS.md) against the work queue and evidence. Update it in the same change whenever a checklist item passes or reopens, a phase starts or closes, release readiness changes, or a blocker, decision or next step changes what the owner needs to know. Leave it alone for routine claims, reruns and edits with no status impact.
 
+- For calibration wizard or tuning work, preserve the [ARA compatibility baseline](verification/ara-wizard-review.md). Track proposed [tuning goals](STATUS.md#future-guiding-and-tuning-goals) by TUNE ID in the queue and update the checklist with reviewed evidence when their status changes.
 - Write for the person deciding whether to use the guider. Refresh the date, opening summary, affected checkboxes, phase label and next step together. Keep the queue consistent.
 - Link evidence before checking an item. Check a parent only when its children pass. Reopen affected items on regression. Follow the design exit criteria for phase completion and distinguish proposed targets from demonstrated capabilities.
 - Add a dated decision and evidence link for phase exits, release decisions or material setbacks. Keep detailed test output in the case records. Verify the contents links after changing headings.

@@ -28,6 +28,7 @@
   - [10 · Shadow deployment](#phase-10-shadow-deployment)
   - [11 · Supervised imaging](#phase-11-supervised-imaging)
   - [12 · Production adoption](#phase-12-production-adoption)
+- [Future guiding and tuning goals](#future-guiding-and-tuning-goals)
 - [Decisions and evidence](#decisions-and-evidence)
 
 ## Major milestones
@@ -265,6 +266,22 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [ ] **Prove the migration is reversible.**
   - [ ] Rehearse upgrade and rollback with saved configuration and calibration data.
   - [ ] Record the release decision and conditions for retiring the C++ service.
+
+## Future guiding and tuning goals
+
+**Aim for less setup time while preserving or improving guiding quality.** First reproduce [Get guiding ready in Phase 8](#phase-8-daemon-and-client-compatibility) under ALPHA-004. The five proposals below are open research goals outside the current release criteria.
+
+The [wizard review](verification/ara-wizard-review.md) explains the value of a full run on a new rig or after mechanical adjustments. Calibration measures how pulses move the star. Ten minutes of drift observations with corrections off and a separate Dec backlash test inform exposure, minimum movement and Dec settings. A three-minute guided check informs aggressiveness, settling and dithering. Budget about 21 minutes overall. On an unchanged rig, Auto can reuse prior tuning and still calibrate and check star signal in roughly three minutes. After a mechanical change that leaves the rig identity unchanged, choose Always to repeat the measurements.
+
+ARA owns the workflow, user choices and tuning policy. Rust should expose measurements, calibration, assistant recommendations and safe settings operations through the headless API so other clients can use them too. Keep ordinary PHD2 guiding independent of ARA.
+
+- [ ] **TUNE-001 · Adaptive duration.** Compare early stopping with the full observation on identical traces. Measure time saved and errors in drift and minimum-move estimates. Keep observing when the data are inconclusive.
+- [ ] **TUNE-002 · Equipment history.** Test whether prior sessions predict a rig’s response on a later night. Check that changes to the optics, mount or mechanics invalidate stale measurements and allow a manual reset.
+- [ ] **TUNE-003 · Continuous optimization.** Generate recommendations during normal guiding with settings held fixed. Compare them offline with the full wizard under changing seeing, dithers and star loss before considering live changes.
+- [ ] **TUNE-004 · Confidence scores.** Report uncertainty for each recommendation and explain when to withhold it. Check whether stated confidence matches observed reliability on independent sessions, including weak stars and missing frames.
+- [ ] **TUNE-005 · Verify changes and roll back.** Compare matched runs before and after tuning. Demonstrate that a harmful change triggers automatic restoration of the previous settings. Verify readback and report failed restoration to the client.
+
+Track experiments by ID in the [work queue](verification/README.md#future-investigation). Compare setup time, true field motion in simulation, settling time, pulse activity and lost locks against the unchanged workflow. Confirm field claims with independent observations. Link the reviewed result here before checking a goal.
 
 ## Decisions and evidence
 
