@@ -18,7 +18,7 @@ SHADOW_TRIAL_DIR="$trial" cargo test --locked -p guider-shadow --test daemon -- 
 
 ## What the trial measures
 
-The [builder](build.py) exports the pinned revision to a new directory. It adds a [test probe](probe.h) at exposure completion just before the guider takes ownership, at the output of the two guide algorithms, after axis policy and at each terminal return. The capture and worker threads have separate preallocated arrays. Each holds at most 24 records. There is no consumer or file I/O on either critical path. The daemon dumps this synthetic run at normal process exit. A killed daemon can lose the entire recording. Keep this experiment on one simulated mount with one worker and one uninterrupted guiding epoch.
+The [builder](build.py) exports the pinned revision to a new directory. It adds a [test probe](probe.h) at exposure completion just before the guider takes ownership, at the output of the two guide algorithms, after axis policy and at each terminal return. The capture and worker threads have separate preallocated arrays. Each holds at most 24 records. The producer publishes into a preallocated mapping without waiting for a consumer. Backing storage and page scheduling can still affect timing. At normal process exit it also writes a separate trace for comparison. A killed daemon can lose the shutdown trace. Keep this experiment on one simulated mount with one worker and one uninterrupted guiding epoch.
 
 The [trial](trial.py) uses a disposable home, ephemeral ports and the fork's fake camera, telescope and calibration scenario. The [local guard](local.c) confines the daemon's IPv4 listeners to loopback and permits connect only to the chosen fake. The observer never contacts that socket. Initial testing without NumPy produced no frames. Use the virtual environment shown above. After calibration and settling, the test displaces the fake field by (+1.3, −0.6) pixels and requests six more guide steps.
 
@@ -33,4 +33,21 @@ The December 31 [review](../../../shadow-daemon-review.md) checked 14 consecutiv
 
 The [saved rows](moves.csv) include only generated numerical measurements. Each row holds frame number, controller RA and Dec output (px), RA and Dec angles (rad), axis rates (px/ms), requested RA and Dec (ms), limited RA and Dec (ms), primary x and y (px), camera offset (px) and mount offset (px). Positive pulses mean West and South. The workspace test starts from saved centroids. The fresh trial repeats detection from all 8601600 image bytes. The negative control reverses frame 9's requested RA and must fail at that exact frame.
 
-Do not install this build on a working rig. It is a short test of synchronized capture with export after shutdown. It has no live subscriber or general recording format. A field recorder still needs session boundaries, stable frame identities across resets, explicit cancellation and loss records, clock alignment, bounded delivery and failure testing under realistic loads.
+Do not install this build on a working rig. The original trial tested export after shutdown. The follow-up below exercises a live subscriber in the same limited setting. A field recorder still needs session boundaries, stable frame identities across resets, explicit cancellation and loss records, clock alignment, bounded delivery and failure testing under realistic loads.
+
+
+## Connected reader trial
+
+Use the same build as above. Keep the first run as the control and add a second with the subscriber. The new mapping requires a fresh build after the original offline trial.
+
+```sh
+target/daemon-venv/bin/python "$probe/trial.py" "$build" --live >target/shadow-live.log 2>&1
+live=$(head -1 target/shadow-live.log)
+python3 "$probe/compare.py" "$trial" "$live"
+```
+
+On Linux x86-64, both trials reserve the same 24 immutable image and decision slots. Only the reader run maps the producer's output into a second process. The [reader](reader.cpp) receives a read-only descriptor on stdin and checks the release-published count before copying a completed pair. The daemon has no subscriber registration, acknowledgment, retry or reader-side lock to wait for. A stall in the output file can block the reader itself. No slots are recycled during this experiment.
+
+The trial suspends the reader before shifting the field. The daemon must issue two more GuideStep events while the reader's output size stays constant. The test kills that reader, waits for one more guide step, then restarts from slot zero. The new reader must deliver the entire bounded run before the test stops guiding. The [comparison](compare.py) checks each delivered pair byte for byte against the shutdown snapshot, compares requested and limited commands across runs and repeats the Rust calculation on both sets of images.
+
+The subscriber copies records live. Rust compares the recordings afterward. Both runs include instrumentation. Their timing comparison can reveal a large reader stall but cannot isolate the total instrumentation cost or prove a worst-case bound. The data path assumes one successful frame per decision, one worker and no resets. Do not use it for losses, overlapping requests, failed or skipped axes, multiple epochs or sustained imaging.

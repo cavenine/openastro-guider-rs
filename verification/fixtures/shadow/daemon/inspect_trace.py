@@ -7,6 +7,8 @@ import sys
 work = Path(sys.argv[1])
 frames = {}
 moves = {}
+image_rows = {}
+move_rows = {}
 copies = []
 lastid = 0
 with (work / "trace").open("rb") as src:
@@ -15,29 +17,44 @@ with (work / "trace").open("rb") as src:
         n = int(number)
         if kind == "F":
             image, width, height, ready, copied = map(int, payload)
-            assert ready <= copied and image > lastid and n not in frames and (width, height) == (640, 480)
+            assert (
+                ready <= copied
+                and image > lastid
+                and n not in frames
+                and (width, height) == (640, 480)
+            )
             lastid = image
             pixels = src.read(2 * width * height)
             assert len(pixels) == 2 * width * height and any(pixels)
+            image_rows[n] = line + pixels
             frames[n] = (ready, copied)
             (work / f"{n}.u16").write_bytes(pixels)
             copies.append(copied - ready)
         else:
             assert kind == "M" and n not in moves
+            move_rows[n] = line
             moves[n] = payload
 
 events = [json.loads(s) for s in (work / "events.jsonl").read_text().splitlines()]
 steps = [e for e in events if e["Event"] == "GuideStep"]
 assert len(steps) >= 6 and len(steps) == len(moves), (len(steps), frames.keys(), moves.keys())
-assert list(moves)==list(frames)==[s["Frame"] for s in steps], (frames.keys(), moves.keys())
+assert list(moves) == list(frames) == [s["Frame"] for s in steps], (frames.keys(), moves.keys())
+if (work / "live").exists():
+    with (work / "live").open("rb") as stream:
+        for n in frames:
+            pair = image_rows[n] + move_rows[n]
+            assert stream.read(len(pair)) == pair, f"SHADOW-007 stream differs at frame {n}"
+        assert not stream.read(1)
+    print("Restarted reader matched every byte of the shutdown trace")
 commands = []
 rows = []
 delays = []
+previous = 0
 for step in steps:
     n = step["Frame"]
     ready, copied = frames[n]
     start, x, y, ax, ay, rx, ry, sx, sy, dx, dy, mx, my, *values = moves[n]
-    assert copied <= int(start)
+    assert previous <= ready <= copied <= int(start)
     prior = int(start)
     for axis, index in [("RA", 0), ("DEC", 5)]:
         req, limited, before, after, status = map(int, values[index : index + 5])
@@ -51,6 +68,7 @@ for step in steps:
             direction = (3 if limited > 0 else 2) if axis == "RA" else (1 if limited > 0 else 0)
             assert step[axis + "Direction"] == ["North", "South", "East", "West"][direction]
             commands.append({"direction": direction, "duration": duration})
+    previous = prior
     rows.append(
         ",".join(
             [
@@ -82,4 +100,8 @@ assert len(commands) >= 3 and pulses[-len(commands) :] == commands, (
 (work / "moves.csv").write_text("\n".join(rows) + "\n")
 print(
     f"{len(frames)} images, {len(moves)} decisions, {len(commands)} pulses verified, max copy {max(copies)} ns, max ready to RA plan {max(delays)} ns"
+)
+
+(work / "timing.json").write_text(
+    json.dumps(dict(copy_ns=copies, decision_ns=delays, commands=commands))
 )

@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Verify continuous delivery and dispatch timing through observer failures before field capture. The test build exports on shutdown. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Run the Rust comparison concurrently with the isolated simulator and check that it can resume after interruption. Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -220,6 +220,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Match [six isolated C++ observations](verification/fixtures/shadow/README.md), including signed pulses before and after limits.
   - [x] Verify [OS restrictions, replay and restart](verification/shadow-offline-review.md) on x86-64 Linux.
   - [x] Recompute primary centroids, controller decisions and signed pulse plans from a [disposable daemon trial](verification/fixtures/shadow/daemon/README.md).
+  - [x] Compare [simulated runs with and without a reader](verification/shadow-reader-review.md) through a stall, forced exit and restart.
   - [ ] Verify isolation and dispatch timing with the production guider.
   - [ ] Feed both engines the same observations and command timeline.
 - [ ] **Explain field differences.**

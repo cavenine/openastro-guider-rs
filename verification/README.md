@@ -60,7 +60,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 10 · SHADOW-003–005 | Passed locally · Codex · 2026-12-31 | [Replay and comparison](fixtures/shadow/README.md) detect a changed pre-limit request at frame 4. [Source review](shadow-source-review.md) found no eligible field trace. |
 | Phase 10 · SHADOW-006 | Reviewed · 2026-12-31 | [Independent recheck](shadow-offline-review.md) verified rejection of five false matches, 120 generated frames, 204 pulses and isolated restart. |
 | Phase 10 · SHADOW-007 | Reviewed · 2026-12-31 | [Full simulated daemon](fixtures/shadow/daemon/README.md) matched 14 synchronized images and all guiding commands in [independent review](shadow-daemon-review.md). |
-| Phase 10 · SHADOW-007 delivery | Ready | Measure dispatch with and without a continuous subscriber, including stalled, disconnected and restarted observers, on a disposable build with simulated equipment. |
+| Phase 10 · SHADOW-007 delivery | Reviewed · 2026-12-31 | [Reader restart](shadow-reader-review.md) recovered all 14 pairs. Commands matched the control. The [previous daemon CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53087699901) passed all 14 negative controls. |
+| Phase 10 · SHADOW-007 observer | In progress · Codex | Compare the live synthetic stream inside an isolated Rust process. |
 | Phase 10 · SHADOW-008 | Awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
 
 ## Future investigation
