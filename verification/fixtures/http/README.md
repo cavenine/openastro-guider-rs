@@ -1,0 +1,11 @@
+# HTTP-001 · Replay image retrieval
+
+Run `cargo build --locked -p guider-daemon` and `python3 verification/fixtures/http/check.py`. The [consumer](check.py) builds a temporary [decoder](decode.c) with cc, pkg-config, CFITSIO and libjpeg. All traffic stays on IPv4 loopback. Production uses Rust and needs neither C library.
+
+The [fork at c6a483dc](https://github.com/open-astro/openastro-guider/blob/c6a483dc/src/event_server.cpp#L7170) and ARA at 733f3ecb in PHD2Guider.PolarAlign.cs use the RPC port plus 3680. Instance 1 defaults to 4400 and 8080. The replay keeps one image in memory. Before the first exposure both routes return 404.
+
+- GET `/api/frame.jpg` returns grayscale quality 85 and a quoted frame ETag. Matching If-None-Match returns 304 without a body. Every frame gets a fresh tag within the process even for identical pixels. A linear zero-to-peak preview replaces the configurable display stretch for replay only.
+- GET `/api/capture/replay-1.fits` retrieves frame 1 until the next frame replaces it. Only the current exact name is accepted. No directories are exposed. The [FITS 4.0 standard](https://fits.gsfc.nasa.gov/standard40/fits_standard40aa-le.pdf) defines the signed 16-bit image with BZERO 32768. This probe checks every stored sample and block padding.
+- The [process tests](../../../crates/guider-daemon/tests/http.rs) check malformed requests, invalid names, disconnected readers, port separation and independent JSON-RPC availability at the HTTP connection limit. The daemon allows 16 transfers, 8192 request bytes and three seconds per transfer.
+
+**Independent result, December 31, 2026.** The original binary refused the HTTP connection. The updated binary passed all eight frames on CFITSIO 4.6.3 and libjpeg 2.1.5. The first six come from [SESSION-001](../session/oracle.md). Two identical boundary-value frames at 10000 and 11000 ms contain an off-center 8×8 block. All 8712 ADUs matched, including 32767, 32768 and 65535. For the lossy JPEG compare five exact peak positions, the blank maximum and the block at a midpoint threshold of 128. Deliberate substitution of 32767 for 32768 at (4,0) and image reversal at (17,9) failed. Storage across restart, persistent captures and configurable gamma remain unverified.

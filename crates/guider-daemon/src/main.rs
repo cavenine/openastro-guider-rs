@@ -24,6 +24,7 @@ fn port(args: &[String]) -> io::Result<u16> {
     }
 }
 
+mod http;
 mod replay;
 fn utc_ms() -> u64 {
     SystemTime::now()
@@ -34,6 +35,7 @@ fn utc_ms() -> u64 {
 
 type Update = (Snapshot, Arc<Vec<Value>>);
 struct Hub {
+    images: Arc<http::Images>,
     host: Arc<str>,
     current: Mutex<Snapshot>,
     updates: broadcast::Sender<Update>,
@@ -41,6 +43,7 @@ struct Hub {
 impl Hub {
     fn new(host: Arc<str>) -> Self {
         Self {
+            images: Arc::default(),
             host,
             current: Mutex::default(),
             updates: broadcast::channel(32).0,
@@ -59,6 +62,39 @@ impl Hub {
     }
 }
 
+async fn bind_pair(port: u16) -> io::Result<(TcpListener, TcpListener)> {
+    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let data_port = listener
+        .local_addr()?
+        .port()
+        .checked_add(3680)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let data = TcpListener::bind(("127.0.0.1", data_port)).await?;
+    Ok((listener, data))
+}
+
+// The OS may select a free RPC port with an occupied HTTP companion.
+async fn bind_ports(ports: &[u16]) -> io::Result<(TcpListener, TcpListener)> {
+    let mut last = io::ErrorKind::AddrInUse.into();
+    for &port in ports {
+        match bind_pair(port).await {
+            Ok(pair) => return Ok(pair),
+            Err(error) => last = error,
+        }
+    }
+    Err(last)
+}
+
+#[tokio::test]
+async fn skip_unavailable_port_pairs() {
+    let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let data = busy.local_addr().unwrap().port();
+    let base = data - 3680;
+    assert!(bind_pair(base).await.is_err());
+    let (rpc, _) = bind_ports(&[base, 0, 0, 0]).await.unwrap();
+    assert_ne!(rpc.local_addr().unwrap().port(), base);
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
@@ -69,7 +105,9 @@ async fn main() -> io::Result<()> {
         _ => (flags, None),
     };
     let port = port(flags)?;
-    let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let attempts = if port == 0 { 16 } else { 1 };
+    let (listener, data) = bind_ports(&vec![port; attempts]).await?;
+    let mut transfers = JoinSet::new();
     let log = path.map(std::fs::File::create_new).transpose()?;
     let host: Arc<str> = std::env::var("HOSTNAME")
         .unwrap_or("localhost".into())
@@ -91,6 +129,17 @@ async fn main() -> io::Result<()> {
             result = &mut stop => break result,
             result = &mut finished, if replay => break result.unwrap(),
             Some(_) = clients.join_next(), if !clients.is_empty() => continue,
+            Some(_) = transfers.join_next(), if !transfers.is_empty() => continue,
+            incoming = data.accept() => {
+                let (socket,_)=incoming?;
+                if transfers.len()<16{
+                    let images=hub.images.clone();
+                    transfers.spawn(async move {
+                        let _=tokio::time::timeout(std::time::Duration::from_secs(3),http::serve(socket,images)).await;
+                    });
+                }
+                continue;
+            }
             accepted = listener.accept() => accepted?,
         };
         if clients.len() >= 32 {
@@ -102,8 +151,12 @@ async fn main() -> io::Result<()> {
     // Stop admitting sockets. Closing the publication channel lets readers
     // finish their queued updates. A blocked writer cannot delay exit forever.
     drop(listener);
+    drop(data);
     drop(hub);
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), clients.join_all()).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        tokio::join!(clients.join_all(), transfers.join_all());
+    })
+    .await;
     result
 }
 

@@ -28,6 +28,8 @@ Phase 6 refresh on December 31 local time found four issue timestamp changes. Th
 
 [Phase 7 simulation](fixtures/alpaca/README.md) covers #347 and #378 retained regions, #294 pulse gating and #346 mechanical readings. It exercises the device side of #84 standalone camera use, #340 first-frame failure and #371 disconnect. The [daemon probes](alpaca-gear.md) for client events and connection policy remain open, as do dark cancellation and post-home behavior. A failed mount status read now withholds Dec. Failed ROI writes stop before exposure.
 
+[Phase 8 RPC](rpc-review.md) covers #118 refused calls and #176 exposure while disconnected. The TCP tests exercise client loss (#270) and enable TCP_NODELAY (#175). [HTTP replay](fixtures/http/README.md) tests #259 frame identifiers and repeated image reads (#258). [Guide Insight](fixtures/insight/README.md) covers a fixed Identity replay. Live log changes (#323), log rotation (#326), dynamic profiles and full fork compatibility are still open.
+
 ## Refresh at phase boundaries
 
 Run `python3 scripts/fork_review.py` with authenticated GitHub CLI access. It compares issue and PR states, update times and main against [the snapshot](fork.json). Review differences, including reopened issues, before refreshing. A newer revision does not invalidate the recorded historical comparison. Keep separate evidence for intentional changes. Compare relevant source, test and changelog changes even if the issue list is unchanged. Keep the last reviewed pin available offline.

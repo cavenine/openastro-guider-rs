@@ -46,7 +46,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · RPC-001 | Passed locally · 2026-12-31 | [Idle wire contract](fixtures/rpc/README.md) and [unchanged ARA transport](fixtures/ara/README.md) verified startup, string IDs and disconnection. |
 | Phase 8 · RPC-002 | [Reviewed](rpc-review.md) · 2026-12-31 | [Active replay](fixtures/rpc/README.md#rpc-002--active-replay) matched the no-client control under slow, dropped and reconnecting clients. [ARA](fixtures/ara/README.md) consumed signed guide steps. |
 | Phase 8 · LOG-001 | Reviewed · 2026-12-31 | [Guide Insight parser](fixtures/insight/README.md) verified all four pulse pairs and one excluded frame. |
-| Phase 8 · HTTP-001 | Ready | Verify the HTTP data port, JPEG orientation, cache identity and FITS retrieval without filesystem access from clients. |
+| Phase 8 · HTTP-001 | Reviewed · 2026-12-31 | [HTTP replay](fixtures/http/README.md) verified both data routes, cache identity and 8712 FITS samples. |
+| Phase 8 · PACKAGE-001 | Ready | Build and extract isolated Linux trial packages. Verify executable startup, replay and transport on x86-64 and emulated ARM64. |
 
 ## Future investigation
 

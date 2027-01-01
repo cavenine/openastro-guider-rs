@@ -44,6 +44,7 @@ pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
         let Some(Output::Capture(id, _)) = actions.last() else {
             return Err(invalid());
         };
+        let pixels = image.pixels().to_vec();
         actions = session.step(ms, Input::Image(*id, image));
         while let Some(Output::Pulse(id, ..)) = actions.last() {
             actions.extend(session.step(ms, Input::Move(*id, Reply::Observed)));
@@ -60,6 +61,7 @@ pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
             log::row(out, &sample, &actions)?;
         }
         let events = view.replay(&hub.host, utc_ms(), sample, &actions);
+        hub.images.replace(i as u64 + 1, pixels);
         hub.publish(view, events);
         println!("{ms} {actions:?}");
     }
