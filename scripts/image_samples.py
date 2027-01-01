@@ -1,0 +1,46 @@
+"""Recreate two 24 x 24 raw ADU crops from the credited CCD observations."""
+import bz2
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tarfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ROOT / "verification/fixtures/image"
+
+
+def crop(data, digest, width, offset, x, y):
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("unexpected data digest")
+    return [[value + 32768 for value in struct.unpack_from(
+        ">24h", data, offset + 2 * (width * row + x))] for row in range(y, y + 24)]
+
+
+def compare(name, rows):
+    out = ROOT / "verification/reports" / name
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("[\n" + ",\n".join(json.dumps(row) for row in rows) + "\n]\n")
+    if not (FILES / name).exists() or out.read_bytes() != (FILES / name).read_bytes():
+        raise ValueError(f"compare {out} with {FILES / name}")
+
+
+def fetch(record, name):
+    url = f"https://zenodo.org/api/records/{record}/files/{name}/content"
+    return urllib.request.urlopen(url, timeout=90)
+
+
+if __name__ == "__main__":
+    with fetch(3254683, "example-cryo-LFC.tar.bz2") as stream:
+        with tarfile.open(fileobj=stream, mode="r|bz2") as archive:
+            member = next(m for m in archive if m.name == "example-cryo-LFC/ccd.037.0.fits")
+            data = archive.extractfile(member).read(17179201)
+            compare("palomar.json", crop(data, "5d0e92f0c6a5749e2a264129d1821d29f8941b09adb36ce11a8e7cf5067296c3",
+                                         2080, 5760, 951, 2018))
+    with fetch(3312535, "dark-test-0002d1000.fit.bz2") as stream:
+        raw = stream.read(11337488)
+        if hashlib.sha256(raw).hexdigest() != "26b3321f3fbb27900231370692023aeb3d04cb4609f2286b06f9601221e1056a":
+            raise ValueError("unexpected compressed dark")
+        data = bz2.decompress(raw)
+        compare("aspen.json", crop(data, "290d2313879b2af73840aa495450a1ceb56cfbbe8441c73e798b389b20980d8c", 4109, 2880, 927, 1936))

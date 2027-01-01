@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 2 complete · Phase 3 next**
+**Updated December 31, 2026 · Phase 2 complete · Phase 3 in progress**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. The daemon cannot guide a telescope yet.
 
-**Next up** — Phase 3 starts with a reproducible set of guide-camera images and known pixel values.
+**Next up** — Verify image processing against ten reference images, starting with dark subtraction and raw saturation.
 
 **Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
 
@@ -105,11 +105,11 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 3. Image processing
 
-**Planned** — Produce trustworthy measurements from raw guide-camera frames.
+**In progress** — Produce trustworthy measurements from raw guide-camera frames.
 
-- [ ] **Build a repeatable image collection.**
-  - [ ] Include synthetic frames with known pixel values and representative real frames.
-  - [ ] Cover noise, saturated pixels, hot pixels and uneven frame dimensions.
+- [x] **Build a [repeatable image collection](verification/fixtures/image/README.md).**
+  - [x] Include synthetic frames with known pixel values and representative real frames.
+  - [x] Cover noise, saturated pixels, hot pixels and uneven frame dimensions.
 - [ ] **Verify each processing step.**
   - [ ] Check dark subtraction, defect maps, binning and filtering.
   - [ ] Compare processed images with reviewed reference values across the collection.
