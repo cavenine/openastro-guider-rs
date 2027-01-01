@@ -51,7 +51,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · BRIDGE-001 | Reviewed · 2026-12-31 | [Isolated AlpacaBridge integration](bridge-spec.md) checked connection readback, 48 exact pixels, W250, mechanical angle and disconnect. |
 | Phase 8 · RPC-003 | Reviewed · 2026-12-31 | [Public ARA Connect](ara-connect-spec.md) with independent readbacks of the volatile simulator settings. |
 | Phase 8 · PACKAGE-001 | Passed locally · 2026-12-31 | [Service trial](fixtures/package/README.md) checked native amd64, emulated arm64 and pinned C++ rollback. |
-| Phase 8 · MIGRATE-001 | In progress · Codex | Verify profile and asset preservation on synthetic copies. |
+| Phase 8 · MIGRATE-001 | Passed locally · Codex · 2026-12-31 | [Offline synthetic trial](fixtures/migration/README.md) verified selection, independent copies, conversions and four rejection cases. Rust import remains open. |
 
 ## Future investigation
 

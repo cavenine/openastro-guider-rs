@@ -188,7 +188,8 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Verify [slow, disconnected and reconnecting clients](verification/rpc-review.md) leave guiding decisions unchanged during replay.
   - [x] Verify the [ARA event listener and read-only calls](verification/fixtures/ara/README.md) against the Rust process.
 - [ ] **Test the proposed drop-in installation.**
-  - [ ] Check profile, calibration, dark library and defect map migration on copies.
+  - [x] Check [offline migration on synthetic copies](verification/fixtures/migration/README.md) of profiles, calibration, dark library and defect map.
+  - [ ] Load migrated settings and assets in Rust and compare calibrated measurements with C++.
   - [x] Check [replay guide logs](verification/fixtures/insight/README.md) with the OpenAstro Guide Insight parser.
   - [x] Trial [Linux packages, temporary service startup and C++ rollback](verification/fixtures/package/README.md) on native x86-64 and emulated ARM64.
 
