@@ -229,7 +229,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
-| 2026-12-31 | Phase 4 passed locally. The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
+| 2026-12-31 | Phase 4 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510). The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
 | 2026-12-31 | Phase 3 passed locally and in CI. All 12 image tests passed and the defect selection regression was independently verified. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53061390482) · [Corpus](verification/fixtures/image/README.md) · [Exit review](verification/phase3-review.md) |
 | 2026-12-31 | A review found that pixel order changed a defect threshold. Replaced the running variance and added six regression examples. | [Counterexample](verification/fixtures/image/defect-review.md) · [Regression](crates/guider-image/tests/corpus.rs) |
 | 2026-12-31 | Phase 2 passed locally and in CI. Keep the newest prediction history. Phase 3 can begin. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) · [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
