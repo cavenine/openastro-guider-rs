@@ -1,0 +1,7 @@
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    function(restrict_listener)
+        target_sources(fake_conformu_server PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/loopback.cpp")
+        target_link_options(fake_conformu_server PRIVATE -Wl,--wrap=bind -Wl,--wrap=listen)
+    endfunction()
+    cmake_language(DEFER CALL restrict_listener)
+endif()

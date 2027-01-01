@@ -179,7 +179,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 **In progress · Alpha target** — Trial the Rust daemon as a replacement in a test environment.
 
 - [ ] **Keep existing clients working.**
-  - [ ] Run ARA and AlpacaBridge integration scenarios without changing either client or bridge.
+  - [x] Verify the [AlpacaBridge camera, telescope and rotator](verification/bridge-spec.md) with the Rust device adapters.
+  - [ ] Verify ARA profile initialization and simulator configuration.
+  - [ ] Guide through ARA and AlpacaBridge together without changing either client or bridge.
   - [x] Check [read-only RPCs and event order](verification/fixtures/rpc/README.md), errors, ports and [replay image endpoints](verification/fixtures/http/README.md).
   - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.
   - [x] Verify [slow, disconnected and reconnecting clients](verification/rpc-review.md) leave guiding decisions unchanged during replay.
@@ -237,7 +239,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
-| 2026-12-31 | Phase 8 started. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
+| 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 7 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421). Keep full frames after star loss and withhold Dec if RA completion is uncertain. | [Independent exit review](verification/phase7-review.md) · [Camera limits](verification/alpaca-camera-review.md) |
 | 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |

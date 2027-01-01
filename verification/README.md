@@ -47,6 +47,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · RPC-002 | [Reviewed](rpc-review.md) · 2026-12-31 | [Active replay](fixtures/rpc/README.md#rpc-002--active-replay) matched the no-client control under slow, dropped and reconnecting clients. [ARA](fixtures/ara/README.md) consumed signed guide steps. |
 | Phase 8 · LOG-001 | Reviewed · 2026-12-31 | [Guide Insight parser](fixtures/insight/README.md) verified all four pulse pairs and one excluded frame. |
 | Phase 8 · HTTP-001 | Reviewed · 2026-12-31 | [HTTP replay](fixtures/http/README.md) verified both data routes, cache identity and 8712 FITS samples. |
+| Phase 8 · Read-only daemon | Passed · 2026-12-31 | [Hosted verification](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) on `354277e`, workspace checks, both coverage gates and 11 negative controls. |
+| Phase 8 · BRIDGE-001 | Reviewed · 2026-12-31 | [Isolated AlpacaBridge integration](bridge-spec.md) checked connection readback, 48 exact pixels, W250, mechanical angle and disconnect. |
 | Phase 8 · PACKAGE-001 | Ready | Build and extract isolated Linux trial packages. Verify executable startup, replay and transport on x86-64 and emulated ARM64. |
 
 ## Future investigation
