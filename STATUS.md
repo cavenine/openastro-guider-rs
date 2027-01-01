@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon accepts read-only PHD2 requests on loopback. ARA profile and equipment setup are still missing. No physical equipment has been tested.
 
-**Next up** — Check replayed guiding logs with OpenAstro Guide Insight. Full ARA profile setup and device integration remain open.
+**Next up** — Verify image retrieval and caching on the HTTP data port. Full ARA profile setup and device integration remain open.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -184,7 +184,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Verify the [ARA event listener and read-only calls](verification/fixtures/ara/README.md) against the Rust process.
 - [ ] **Test the proposed drop-in installation.**
   - [ ] Check profile, calibration, dark library and defect map migration on copies.
-  - [ ] Check guide logs with OpenAstro Guide Insight.
+  - [x] Check [replay guide logs](verification/fixtures/insight/README.md) with the OpenAstro Guide Insight parser.
   - [ ] Trial Linux ARM64 and x86-64 packages, service startup and switching back to C++.
 
 ### Phase 9. Closed-loop simulation

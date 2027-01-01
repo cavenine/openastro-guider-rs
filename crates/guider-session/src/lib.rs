@@ -5,7 +5,7 @@ use Output::*;
 use guider_calibration::run::{Action, Frame as Sample, Run};
 pub use guider_calibration::run::{Direction, Reply, Settings as Calibration};
 pub use guider_core::guidance::{
-    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Star, Vec2,
+    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Star, StarStatus, Vec2,
 };
 use guider_core::guidance::{Controllers, Observation, Primary, Progress, dither};
 

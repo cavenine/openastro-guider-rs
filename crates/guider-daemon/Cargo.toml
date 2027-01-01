@@ -9,4 +9,5 @@ description = "Process lifecycle and service integration"
 guider-protocol = { path = "../guider-protocol" }
 serde_json = "1"
 guider-session = { path = "../guider-session" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros", "signal"] }

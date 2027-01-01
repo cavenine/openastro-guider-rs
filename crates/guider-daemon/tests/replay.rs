@@ -163,3 +163,53 @@ fn eof_drains_final_frame() {
     assert_eq!(events[events.len() - 2]["Event"], "StarLost");
     assert_eq!(events.last().unwrap()["State"], "LostLock");
 }
+
+#[test]
+fn guide_log_retains_signs_and_excludes_drops() {
+    let path = std::env::temp_dir().join(format!(
+        "guider-replay-{}-{}.txt",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let run = || {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
+            .args(["--replay", "--port", "0", "--guide-log"])
+            .arg(&path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(FRAMES.as_bytes());
+        child.wait().unwrap().success()
+    };
+    assert!(run());
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(!run());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), log);
+    std::fs::remove_file(&path).unwrap();
+    let rows: Vec<_> = log
+        .lines()
+        .filter(|l| l.starts_with(|c: char| c.is_ascii_digit()))
+        .collect();
+    assert_eq!(rows.len(), 5);
+    for (line, expected) in
+        rows.iter()
+            .zip(["100,W,120,S", "200,E,120,N", "300,W,250,N", "300,E,250,S"])
+    {
+        assert_eq!(
+            line.split(',')
+                .skip(9)
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(","),
+            expected
+        );
+        assert!(line.contains(",,,2500,"));
+    }
+    assert!(rows[4].starts_with("6,9.000,\"DROP\","));
+    assert!(rows[4].ends_with(",3,\"Star lost\""));
+    assert!(log.ends_with("Guiding Ends at 2000-01-01 00:00:09\n"));
+}

@@ -4,7 +4,7 @@ use guider_algorithms::{Hysteresis, resist_switch::ResistSwitch};
 pub use guider_calibration::{Axes, Vec2};
 pub use guider_image::Frame;
 use guider_stars::tracking::{Decision, Observation as Detection, Tracker};
-pub use guider_stars::{Search, Star};
+pub use guider_stars::{Search, Star, Status as StarStatus};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DecMode {

@@ -133,3 +133,58 @@ fn loss_and_recovery() {
     assert_eq!(events[4]["State"], "Stopped");
     assert_eq!(view.catch_up("h", 0).len(), 2);
 }
+
+#[test]
+fn log_status_and_write_failures() {
+    use guider_session::{Output::*, Plan, Star, StarStatus::*, Vec2};
+    let mut sample = ReplaySample {
+        frame: 5,
+        elapsed_ms: 6000,
+        lock: Vec2(16., 16.),
+        average: 0.,
+        hold_ms: 2000,
+        star: Star {
+            x: 16.,
+            y: 16.,
+            mass: 2500.,
+            peak: 2500,
+            snr: 21.,
+            hfd: 2.5,
+            status: Ok,
+        },
+    };
+    for (status, code) in [
+        (Ok, 7),
+        (Saturated, 7),
+        (LowSnr, 2),
+        (LowMass, 3),
+        (LowHfd, 4),
+        (HighHfd, 5),
+        (Error, 8),
+    ] {
+        sample.star.status = status;
+        let mut line = Vec::new();
+        log::row(&mut line, &sample, &[StarLost]).unwrap();
+        assert_eq!(
+            String::from_utf8(line).unwrap().split(',').nth(17).unwrap(),
+            code.to_string()
+        );
+        assert!(log::row(&mut [].as_mut_slice(), &sample, &[StarLost]).is_err());
+    }
+    sample.star.status = Saturated;
+    let actions = [Correction(
+        Vec2(0., 0.),
+        Plan {
+            requested: (0, 0),
+            limited: (0, 0),
+        },
+    )];
+    let mut line = Vec::new();
+    log::row(&mut line, &sample, &actions).unwrap();
+    assert!(
+        String::from_utf8(line)
+            .unwrap()
+            .ends_with(",0,,0,,,,2500,21.00,1\n")
+    );
+    assert!(log::row(&mut [].as_mut_slice(), &sample, &actions).is_err());
+}

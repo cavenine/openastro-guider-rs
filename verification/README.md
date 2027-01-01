@@ -45,7 +45,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 7 exit | Passed locally · 2026-12-31 | [Independent approval](phase7-review.md), workspace checks, 41 optimized equipment and session tests, ten negative controls and both coverage gates passed. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421) verified workspace, reference and mismatch recovery on `4c30845`. |
 | Phase 8 · RPC-001 | Passed locally · 2026-12-31 | [Idle wire contract](fixtures/rpc/README.md) and [unchanged ARA transport](fixtures/ara/README.md) verified startup, string IDs and disconnection. |
 | Phase 8 · RPC-002 | [Reviewed](rpc-review.md) · 2026-12-31 | [Active replay](fixtures/rpc/README.md#rpc-002--active-replay) matched the no-client control under slow, dropped and reconnecting clients. [ARA](fixtures/ara/README.md) consumed signed guide steps. |
-| Phase 8 · LOG-001 | Ready | Compare simulated guiding logs to the pinned Guide Insight parser, including pulse signs and star loss. |
+| Phase 8 · LOG-001 | Reviewed · 2026-12-31 | [Guide Insight parser](fixtures/insight/README.md) verified all four pulse pairs and one excluded frame. |
+| Phase 8 · HTTP-001 | Ready | Verify the HTTP data port, JPEG orientation, cache identity and FITS retrieval without filesystem access from clients. |
 
 ## Future investigation
 

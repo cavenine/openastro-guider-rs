@@ -15,7 +15,7 @@ use tokio::{
 fn port(args: &[String]) -> io::Result<u16> {
     let invalid = io::Error::new(
         io::ErrorKind::InvalidInput,
-        "usage: guider-daemon [--replay] [--port PORT]",
+        "usage: guider-daemon [--replay] [--port PORT] [--guide-log NEW_PATH]",
     );
     match args {
         [] => Ok(4400),
@@ -63,8 +63,14 @@ impl Hub {
 async fn main() -> io::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let replay = args.first().is_some_and(|arg| arg == "--replay");
-    let port = port(&args[usize::from(replay)..])?;
+    let flags = &args[usize::from(replay)..];
+    let (flags, path) = match flags {
+        [options @ .., flag, path] if flag == "--guide-log" && replay => (options, Some(path)),
+        _ => (flags, None),
+    };
+    let port = port(flags)?;
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
+    let log = path.map(std::fs::File::create_new).transpose()?;
     let host: Arc<str> = std::env::var("HOSTNAME")
         .unwrap_or("localhost".into())
         .into();
@@ -75,7 +81,7 @@ async fn main() -> io::Result<()> {
     if replay {
         let hub = hub.clone();
         std::thread::spawn(move || {
-            let _ = end.send(replay::run(hub));
+            let _ = end.send(replay::run(hub, log));
         });
     }
     let stop = tokio::signal::ctrl_c();

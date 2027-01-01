@@ -85,7 +85,9 @@ impl Snapshot {
                     if let Some(t) = &mut self.tracking {
                         t.star = None
                     }
-                    events.push(step("StarLost"));
+                    let mut loss = step("StarLost");
+                    loss["ErrorCode"] = log::error_code(star.status, true).into();
+                    events.push(loss);
                     events.push(self.state_event(host, utc_ms));
                 }
                 Output::Recovered => {

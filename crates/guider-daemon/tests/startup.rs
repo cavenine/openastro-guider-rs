@@ -16,6 +16,7 @@ fn startup_failures() {
         vec!["--port", &port],
         vec!["--other"],
         vec!["--host", "123"],
+        vec!["--guide-log", "invalid"],
     ] {
         let output = Command::new(DAEMON).args(args).output().unwrap();
         assert!(!output.status.success());
