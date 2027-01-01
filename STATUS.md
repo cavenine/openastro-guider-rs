@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. The daemon cannot guide a telescope yet.
 
-**Next up** — Compare software binning and spatial filters with the reference corpus.
+**Next up** — Verify defect detection and repair, including repeated hot pixels of equal brightness.
 
 **Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
 
@@ -43,16 +43,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**717 of 717 measured Rust lines and 132 of 132 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**800 of 800 measured Rust lines and 138 of 138 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 717/717 · 100% | At least 95% with no regression |
+| Workspace lines | 800/800 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Image processing](crates/guider-image/tests/corpus.rs) | 73/73 lines · 16/16 branch outcomes | All lines and reviewed pixels |
+| [Image processing](crates/guider-image/tests/corpus.rs) | 156/156 lines · 22/22 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
@@ -113,7 +113,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Cover noise, saturated pixels, hot pixels and uneven frame dimensions.
 - [ ] **Verify each processing step.**
   - [x] Verify [dark subtraction and raw saturation](crates/guider-image/tests/corpus.rs).
-  - [ ] Check binning and filtering.
+  - [x] Check [binning and filtering](crates/guider-image/tests/corpus.rs).
   - [ ] Check defect maps and repairs.
   - [ ] Compare processed images with reviewed reference values across the collection.
 

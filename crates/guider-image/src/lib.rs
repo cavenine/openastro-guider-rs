@@ -6,6 +6,7 @@ pub enum ImageError {
     Geometry,
     Region,
     DarkSize,
+    Bin,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,5 +97,99 @@ impl Frame {
             *v = diff.clamp(0, 65535) as u16;
         }
         Ok((result, pedestal))
+    }
+}
+
+fn median(samples: &mut [u16]) -> u16 {
+    samples.sort_unstable();
+    let lo = u32::from(samples[(samples.len() - 1) / 2]);
+    let hi = u32::from(samples[samples.len() / 2]);
+    ((lo + hi) / 2) as u16
+}
+
+impl Frame {
+    /// Non-overlapping complete squares. The right and bottom remainders are
+    /// outside the output footprint. A single clipped contributor flags a bin.
+    pub fn bin(&self, factor: usize) -> Result<Self, ImageError> {
+        if !(1..=4).contains(&factor) || factor > self.width || factor > self.height {
+            return Err(ImageError::Bin);
+        }
+        let (width, height) = (self.width / factor, self.height / factor);
+        let mut pixels = Vec::with_capacity(width * height);
+        let mut saturated = Vec::with_capacity(width * height);
+        for y in 0..height {
+            for x in 0..width {
+                let origin = factor * (y * self.width + x);
+                let mut total = 0_u32;
+                let mut clipped = false;
+                for dy in 0..factor {
+                    let start = origin + dy * self.width;
+                    total += self.pixels[start..start + factor]
+                        .iter()
+                        .copied()
+                        .map(u32::from)
+                        .sum::<u32>();
+                    clipped |= self.saturated[start..start + factor].contains(&true);
+                }
+                pixels.push((total / (factor * factor) as u32) as u16);
+                saturated.push(clipped);
+            }
+        }
+        Ok(Self {
+            width,
+            height,
+            pixels,
+            saturated,
+        })
+    }
+
+    fn window(
+        &self,
+        x: usize,
+        y: usize,
+        before: usize,
+        after: usize,
+    ) -> impl Iterator<Item = usize> {
+        let stride = self.width;
+        let left = x.saturating_sub(before);
+        let right = (x + after).min(stride - 1);
+        let rows = y.saturating_sub(before)..=(y + after).min(self.height - 1);
+        rows.flat_map(move |row| row * stride + left..=row * stride + right)
+    }
+
+    fn filter(&self, mut sample: impl FnMut(usize, usize) -> u16) -> Self {
+        let mut output = self.clone();
+        for (i, value) in output.pixels.iter_mut().enumerate() {
+            *value = sample(i % self.width, i / self.width);
+        }
+        output
+    }
+
+    /// Forward 2×2 luminance reconstruction, with reduced windows at edges.
+    pub fn mean2(&self) -> Self {
+        self.filter(|x, y| {
+            let mut sum = 0_u32;
+            let mut count = 0;
+            for i in self.window(x, y, 0, 1) {
+                sum += u32::from(self.pixels[i]);
+                count += 1;
+            }
+            (sum / count) as u16
+        })
+    }
+
+    /// Centered 3×3 noise reduction. Raw saturation stays at its sensor location.
+    pub fn median3(&self) -> Self {
+        self.filter(|x, y| self.local_median(x, y, None))
+    }
+
+    fn local_median(&self, x: usize, y: usize, exclude: Option<usize>) -> u16 {
+        let mut samples = [0; 9];
+        let mut n = 0;
+        for i in self.window(x, y, 1, 1).filter(|i| Some(*i) != exclude) {
+            samples[n] = self.pixels[i];
+            n += 1;
+        }
+        median(&mut samples[..n])
     }
 }

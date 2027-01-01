@@ -94,3 +94,87 @@ fn crop_uses_local_medians_and_preserves_raw_mask() {
     assert_eq!(out.pixels(), [0, 60040, 20, 0]);
     assert_eq!(out.saturated(), [false, true, false, false]);
 }
+
+fn sample(case: &Value) -> Frame {
+    let limit = case["limit"].as_u64().unwrap() as u16;
+    let data = match case["sample"].as_str() {
+        Some("palomar.json") => include_str!("../../../verification/fixtures/image/palomar.json"),
+        Some("aspen.json") => include_str!("../../../verification/fixtures/image/aspen.json"),
+        Some("field.json") => include_str!("../../../verification/fixtures/image/field.json"),
+        None => return frame(&case["light"], limit),
+        _ => panic!("unknown sample"),
+    };
+    frame(&serde_json::from_str(data).unwrap(), limit)
+}
+
+#[test]
+fn spatial_kernels() {
+    let (inputs, expected) = cases();
+    let mut bins = 0;
+    for (name, case) in inputs.as_object().unwrap() {
+        let light = sample(case);
+        for (op, out) in [("mean", light.mean2()), ("median", light.median3())] {
+            compare(name, op, &out, &expected);
+            assert_eq!(out.saturated(), light.saturated());
+        }
+        for factor in 2..=4 {
+            let op = format!("bin{factor}");
+            if !expected[name][&op].is_null() {
+                let out = light.bin(factor).unwrap();
+                assert_eq!(
+                    (out.width(), out.height()),
+                    (light.width() / factor, light.height() / factor)
+                );
+                compare(name, &op, &out, &expected);
+                bins += 1;
+            }
+        }
+    }
+    assert_eq!(bins, 12);
+}
+
+#[test]
+fn odd_sizes_drop_partial_blocks_without_row_shear() {
+    for factor in 1..=4 {
+        for width in factor..=14 {
+            for height in factor..=13 {
+                let values = (0..width * height).map(|i| i as u16).collect();
+                let source = Frame::new(width, height, values, 1).unwrap();
+                let out = source.bin(factor).unwrap();
+                let (w, h) = (width / factor, height / factor);
+                assert_eq!((out.width(), out.height()), (w, h));
+                for (i, &got) in out.pixels().iter().enumerate() {
+                    let origin = i / w * factor * width + i % w * factor;
+                    let want = origin + (factor - 1) * (width + 1) / 2;
+                    assert_eq!(got as usize, want, "{width} by {height} / {factor} at {i}");
+                }
+            }
+        }
+    }
+    let frame = Frame::new(3, 3, (1..=9).collect(), 5).unwrap();
+    let out = frame.bin(2).unwrap();
+    assert_eq!(out.pixels(), [3]);
+    assert_eq!(out.saturated(), [true]);
+    assert_eq!(frame.bin(4), Err(ImageError::Bin));
+    for factor in [0, 5, usize::MAX] {
+        assert_eq!(frame.bin(factor), Err(ImageError::Bin));
+    }
+    assert_eq!(
+        Frame::new(4, 1, vec![65535; 4], 0).unwrap().bin(2),
+        Err(ImageError::Bin)
+    );
+    let bright = Frame::new(4, 4, vec![65535; 16], 0).unwrap();
+    assert_eq!(bright.bin(4).unwrap().pixels(), [65535]);
+    assert_eq!(bright.median3(), bright);
+}
+
+#[test]
+fn narrow_filters_and_mask_footprints() {
+    for (w, h) in [(1, 3), (3, 1)] {
+        let input = Frame::new(w, h, vec![0, 65535, 2], 65535).unwrap();
+        assert_eq!(input.mean2().pixels(), [32767, 32768, 2]);
+        assert_eq!(input.median3().pixels(), [32767, 2, 32768]);
+    }
+    let f = Frame::new(5, 2, vec![0, 0, 0, 0, 999, 0, 999, 0, 0, 999], 999).unwrap();
+    assert_eq!(f.bin(2).unwrap().saturated(), [true, false]);
+}
