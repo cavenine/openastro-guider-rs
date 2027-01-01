@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 3 complete · Phase 4 in progress**
+**Updated December 31, 2026 · Phase 4 complete · Phase 5 next**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. Rust also passed all ten reference images, including two real CCD crops. The daemon cannot guide a telescope yet.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. Rust also passed all ten reference images, including two real CCD crops. Star tracking passed 36 simulated field shifts using supplied seeds. The daemon cannot guide a telescope yet.
 
-**Next up** — Check field motion against the newer fork.
+**Next up** — Verify calibration against the fork’s corrected transforms, drift and pulse handling.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Earlier tests predate the newer defect noise floor, assistant advice and PEC gap changes.
 
@@ -36,6 +36,7 @@
 - [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
 - [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
 - [x] **Image processing** · [Phase 3](#phase-3-image-processing) — [Independent review](verification/phase3-review.md) verified the reference corpus.
+- [x] **Star tracking** · [Phase 4](#phase-4-star-detection-and-tracking) — [Field motion](verification/phase4-review.md) verified on simulated shifts.
 - [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
@@ -46,16 +47,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**1285 of 1285 measured Rust lines and 286 of 286 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing and star tracking, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**1537 of 1537 measured Rust lines and 378 of 378 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing and star tracking, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 1285/1285 · 100% | At least 95% with no regression |
+| Workspace lines | 1537/1537 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Star measurements](verification/fixtures/stars/README.md) | 371/371 lines · 124/124 branch outcomes | All measured lines and reviewed outputs |
+| [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
@@ -124,14 +125,14 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 4. Star detection and tracking
 
-**In progress** — Measure movement accurately even when reported tracking error looks small.
+**Complete · December 31, 2026** — [Independent review](verification/phase4-review.md) confirmed motion from supplied stars. Automatic selection near calibration edges, wrong-lock rates and physical guiding remain open.
 
 - [x] **Find and follow individual stars.**
   - [x] Validate [position, brightness, saturation and rejection of empty sky](verification/fixtures/stars/implementation-review.md).
   - [x] Exercise [star loss and recovery near frame edges](crates/guider-stars/tests/tracking.rs).
-- [ ] **Verify multi-star accuracy.**
-  - [ ] Compare single-star and multi-star estimates against known field motion.
-  - [ ] Check true displacement and mean lock offset alongside reported tracking error.
+- [x] **Verify multi-star accuracy.**
+  - [x] Compare single-star and multi-star estimates against [known field motion](verification/fixtures/stars/README.md#sustained-shift).
+  - [x] Check [true displacement and mean lock offset](verification/fixtures/stars/README.md#known-motion) alongside reported tracking error.
 
 ### Phase 5. Calibration
 
@@ -228,6 +229,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 4 passed locally. The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
 | 2026-12-31 | Phase 3 passed locally and in CI. All 12 image tests passed and the defect selection regression was independently verified. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53061390482) · [Corpus](verification/fixtures/image/README.md) · [Exit review](verification/phase3-review.md) |
 | 2026-12-31 | A review found that pixel order changed a defect threshold. Replaced the running variance and added six regression examples. | [Counterexample](verification/fixtures/image/defect-review.md) · [Regression](crates/guider-image/tests/corpus.rs) |
 | 2026-12-31 | Phase 2 passed locally and in CI. Keep the newest prediction history. Phase 3 can begin. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) · [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |

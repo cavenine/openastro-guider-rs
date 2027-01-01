@@ -24,6 +24,8 @@ The [reference runner](verification/README.md#running-the-reference) reads six p
 
 Run `cargo test --locked -p guider-image` for the [image corpus](verification/fixtures/image/README.md). The [CCD crops and credits](verification/fixtures/image/README.md#observational-data-and-attribution) are included for offline verification. The [controller replays](verification/phase2.md) and [image reference rebuild](verification/fixtures/image/README.md#historical-replay) document additional local checks.
 
+Run `cargo test --locked -p guider-stars` for [star detection, recovery and field motion](verification/fixtures/stars/README.md). The [fork review](verification/fork-review.md) tracks newer OpenAstro fixes and remaining gaps.
+
 ## Continuous integration
 
 [Guider verification](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) checks pull requests and pushes to main on a single standard Linux runner. Documentation-only updates skip automatic runs. New runs cancel superseded runs on the same ref and event. Routine jobs have an eight-minute timeout and upload no artifacts.

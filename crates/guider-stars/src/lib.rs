@@ -282,4 +282,5 @@ fn diameter(aperture: &[(f64, f64, f64)], peak: &Peak, star: &Star) -> f64 {
     }
     2. * previous
 }
+pub mod field;
 pub mod tracking;
