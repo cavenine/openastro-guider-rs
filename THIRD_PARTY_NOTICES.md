@@ -338,3 +338,7 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
  *
  */
 ```
+
+## DESI Data Release 1
+
+The [guide-star fixtures](verification/fixtures/desi/README.md) include selected, rounded images and transformed centroid data from [DESI Collaboration et al., DR1](https://arxiv.org/abs/2503.14745), [exposure 83540](https://data.desi.lbl.gov/public/dr1/spectro/data/20210405/00083540/). These data are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [DESI acknowledgments](verification/fixtures/desi/ACKNOWLEDGMENTS.txt).

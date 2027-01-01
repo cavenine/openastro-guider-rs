@@ -63,13 +63,18 @@ def images():
     yield case("simimage", crop, 41, 20, 20, radius=15, limit=0)
 
 
-def capture(tmp):
+def build(tmp, read=source):
     for filename in ["star_find_core.cpp", "star_find_core.h"]:
-        (tmp / filename).write_bytes(source("src/"+filename))
+        (tmp / filename).write_bytes(read("src/"+filename))
     binary = tmp / "star"
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++17", "-ffp-contract=off", "-O2", "-I", tmp,
                     ROOT / "verification/reference/stars.cpp", tmp / "star_find_core.cpp",
                     "-o", binary], check=True, timeout=60)
+    return binary
+
+
+def capture(tmp):
+    binary = build(tmp)
     cases = {}
     for name, obj in images():
         values = obj["args"] + obj["data"] + obj["raw"]

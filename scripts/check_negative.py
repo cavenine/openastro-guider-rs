@@ -136,3 +136,9 @@ if __name__ == "__main__":
 
         check(work, "fixtures/shadow/daemon/moves.csv", ["daemon", "daemon_decisions"],
               "SHADOW-007 frame 9 request", change_trial)
+
+        def change_desi(rows):
+            rows[0][1][1] += 1
+
+        check(work, "fixtures/desi/fork.json", ["desi", "guide_star_sequence"],
+              "DESI-001 \"GUIDE0_0/1\" x expected", change_desi)

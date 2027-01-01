@@ -37,6 +37,7 @@
 - [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
 - [x] **Image processing** · [Phase 3](#phase-3-image-processing) — [Independent review](verification/phase3-review.md) verified the reference corpus.
 - [x] **Star tracking** · [Phase 4](#phase-4-star-detection-and-tracking) — [Field motion](verification/phase4-review.md) verified on simulated shifts.
+- [x] **Real guide images** · [DESI comparison](verification/fixtures/desi/README.md) — All three finders agreed on positions. Seven differed from DESI by more than a pixel.
 - [x] **Calibration** · [Phase 5](#phase-5-calibration) — [Six simulated runs and independent checks](verification/fixtures/calibration/README.md).
 - [x] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [x] **Simulated equipment** · [Phase 7](#phase-7-equipment-and-alpaca) — [Independent review](verification/phase7-review.md) verified failure handling over loopback HTTP.
@@ -145,6 +146,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 - [x] **Find and follow individual stars.**
   - [x] Validate [position, brightness, saturation and rejection of empty sky](verification/fixtures/stars/implementation-review.md).
+  - [x] Compare [1,452 real cutouts](verification/fixtures/desi/results-review.md) against both C++ finders and isolate four large discrepancies with a test defect map.
   - [x] Exercise [star loss and recovery near frame edges](crates/guider-stars/tests/tracking.rs).
 - [x] **Verify multi-star accuracy.**
   - [x] Compare single-star and multi-star estimates against [known field motion](verification/fixtures/stars/README.md#sustained-shift).

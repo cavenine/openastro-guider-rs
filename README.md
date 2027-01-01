@@ -6,6 +6,8 @@ A headless Rust autoguider based on OpenAstro Guider and PHD2. The daemon owns t
 
 **[Project status and milestone checklist](STATUS.md)** — See what works today, what comes next, and when the Rust guider can replace the C++ service.
 
+[Real guide images](verification/fixtures/desi/README.md) show how Rust, OpenAstro Guider and PHD2 measured the same 1,452 cutouts and where all three disagreed with DESI.
+
 ## Contribute with an agent
 
 Open this directory in your coding agent and give it this prompt.
