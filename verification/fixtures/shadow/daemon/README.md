@@ -51,3 +51,22 @@ On Linux x86-64, both trials reserve the same 24 immutable image and decision sl
 The trial suspends the reader before shifting the field. The daemon must issue two more GuideStep events while the reader's output size stays constant. The test kills that reader, waits for one more guide step, then restarts from slot zero. The new reader must deliver the entire bounded run before the test stops guiding. The [comparison](compare.py) checks each delivered pair byte for byte against the shutdown snapshot, compares requested and limited commands across runs and repeats the Rust calculation on both sets of images.
 
 The subscriber copies records live. Rust compares the recordings afterward. Both runs include instrumentation. Their timing comparison can reveal a large reader stall but cannot isolate the total instrumentation cost or prove a worst-case bound. The data path assumes one successful frame per decision, one worker and no resets. Do not use it for losses, overlapping requests, failed or skipped axes, multiple epochs or sustained imaging.
+
+## Concurrent Rust trial
+
+The optional observer run requires the [isolation prerequisites](../README.md#shadow-006--isolation-and-restart). Use the previous control directory and the new observer run in the comparison. Keep the paths private. Only use the generated test directories from this build.
+
+```sh
+python3 "$probe/test_ack.py"
+target/daemon-venv/bin/python "$probe/trial.py" "$build" --observer >target/shadow-rust.log
+observer=$(head -1 target/shadow-rust.log)
+python3 "$probe/compare.py" "$trial" "$observer"
+```
+
+Here the trusted reader feeds a dedicated pipe and archives the same records. The [confined Rust trial binary](../../../../crates/guider-shadow/examples/daemon_probe.rs) reads the generated binary pairs and emits a match line only after the [common checker](../../../../crates/guider-shadow/tests/support/mod.rs) verifies the image and all decision stages. The harness requires those lines before injecting the shift. Each complete line has a five-second deadline. Run with Python assertions enabled. Only the test harness reads these messages. The guider never waits for them. A mismatch terminates the Rust trial process. Its input assumes this exact test format and bounded trusted data.
+
+The harness suspends Rust while applying the shift. The pipe can block the reader, while the producer keeps its own mapping. After two more steps the harness kills Rust, waits for the pipe writer to exit, and lets the daemon produce another step. A fresh pair of processes resumes from the beginning, replaying controller state before processing new frames. All frames must be acknowledged before stopping guiding. The comparison changes only the sign of frame 9's RA request in memory and requires the confined process to stop after eight matches.
+
+The seccomp filter applies to Rust in this trial. The reader, simulator and orchestrator are separate trusted processes and run outside it. The trial tests a passive observer of completed decisions. It cannot establish how a mount would move under Rust control, or whether an alternate controller would have responded faster.
+
+The December 31 rerun after tightening the acknowledgement deadline matched all 14 images and decisions, including four nonzero guiding pulses. Rust acknowledged eight frames before suspension and all 14 after restart. The reversed request failed on frame 9 in replay. The [independent review](../../../shadow-concurrent-review.md) covers the preceding pair and the focused harness tests.

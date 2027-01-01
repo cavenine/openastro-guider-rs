@@ -1,5 +1,8 @@
 """Instrument only a fresh export of the pinned fork under ignored target/."""
 
+if not __debug__:
+    raise SystemExit("Verification requires Python assertions")
+
 import os
 from pathlib import Path
 import shutil

@@ -1,8 +1,12 @@
 """Full headless daemon and the pinned loopback Alpaca fake. No real gear."""
 
+if not __debug__:
+    raise SystemExit("Verification requires Python assertions")
+
 import os
 import json
 import signal
+from ack import expect_matches
 from pathlib import Path
 import socket
 import subprocess as sp
@@ -28,15 +32,60 @@ def ports():
 work = Path(tempfile.mkdtemp(prefix="trial-", dir=base))
 print(work, flush=True)
 sp.run(["cc", "-shared", "-fPIC", HERE / "local.c", "-ldl", "-o", work / "local.so"], check=True)
-live = "--live" in sys.argv
+observe = "--observer" in sys.argv
+live = "--live" in sys.argv or observe
+if observe:
+    root = HERE.parents[3]
+    target = "x86_64-unknown-linux-musl"
+    sp.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "-p",
+            "guider-shadow",
+            "--example",
+            "daemon_probe",
+            "--target",
+            target,
+            "--config",
+            f'target.{target}.linker="rust-lld"',
+        ],
+        cwd=root,
+        check=True,
+        timeout=180,
+    )
+    observer_exe = root / "target" / target / "release/examples/daemon_probe"
+    sp.run(["cc", HERE.parent / "isolate.c", "-lseccomp", "-o", work / "isolate"], check=True)
 if live:
     sp.run(["c++", "-std=c++17", "-O2", HERE / "reader.cpp", "-o", work / "reader"], check=True)
-reader = None
+reader = observer = None
 
 
 def subscribe(name, count):
-    with (work / "channel").open("rb") as channel, (work / name).open("xb") as sink:
-        return sp.Popen([work / "reader", str(count)], stdin=channel, stdout=sink, close_fds=True)
+    global observer
+    with (work / "channel").open("rb") as channel:
+        if not observe:
+            with (work / name).open("xb") as sink:
+                return sp.Popen([work / "reader", str(count)], stdin=channel, stdout=sink)
+        process = sp.Popen(
+            [work / "reader", str(count), work / name], stdin=channel, stdout=sp.PIPE
+        )
+        observer = sp.Popen(
+            [work / "isolate", observer_exe, str(count)],
+            stdin=process.stdout,
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+            bufsize=0,
+        )
+        process.stdout.close()
+        return process
+
+
+def acknowledgements(count):
+    expect_matches(observer.stdout, count)
+    print("Confined Rust process verified through frame", count, flush=True)
 
 
 port, fake_port = ports()
@@ -74,28 +123,47 @@ try:
     print(e.scenario_calibrate_and_guide(cli, args), flush=True)
     if live:
         initial = len([ev for ev in cli.events_since(0) if ev["Event"] == "GuideStep"])
+        if observe:
+            acknowledgements(initial)
         assert (work / "partial").stat().st_size >= 640 * 480 * 2
-        reader.send_signal(signal.SIGSTOP)
-        assert os.WIFSTOPPED(os.waitpid(reader.pid, os.WUNTRACED)[1])
+        victim = observer if observe else reader
+        victim.send_signal(signal.SIGSTOP)
+        _, status = os.waitpid(victim.pid, os.WUNTRACED)
+        assert os.WIFSTOPPED(status)
         size = (work / "partial").stat().st_size
     mark = cli.mark()
     fake.request("PUT", "/fake/shift", {"dx": 1.3, "dy": -0.6})
     if live:
         cli.wait_events(mark, "GuideStep", count=2, timeout=30, abort_on=e.GUIDE_FAILURES)
         assert (work / "partial").stat().st_size == size
-        reader.kill()
+        victim.kill()
+        victim.wait(timeout=5)
         reader.wait(timeout=5)
         cli.wait_events(mark, "GuideStep", count=3, timeout=30, abort_on=e.GUIDE_FAILURES)
         reader = subscribe("live", initial + 6)
-        print("Reader stopped at", initial, "restarted after", initial + 3, flush=True)
+        print(
+            "Observer stopped at" if observe else "Reader stopped at",
+            initial,
+            "restarted after",
+            initial + 3,
+            flush=True,
+        )
     cli.wait_events(mark, "GuideStep", count=6, timeout=30, abort_on=e.GUIDE_FAILURES)
     if live:
-        assert reader.wait(timeout=5) == 0
+        if observe:
+            acknowledgements(initial + 6)
+            result = observer.wait(timeout=5)
+            assert result == 0
+        result = reader.wait(timeout=5)
+        assert result == 0
     e.teardown_profile(cli, *profile)
 
     (work / "pulses.json").write_text(json.dumps(fake.request("GET", "/fake/pulses")))
     e.shutdown(cli, daemon)
 finally:
+    if observer and observer.poll() is None:
+        observer.kill()
+        observer.wait()
     if reader and reader.poll() is None:
         reader.kill()
         reader.wait()

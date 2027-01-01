@@ -10,7 +10,8 @@
 #include <unistd.h>
 
 int main(int argc, char **argv) {
-    if (argc != 2 || close_range(3, UINT_MAX, 0))
+    if (argc != 2 && argc != 3) return 2;
+    if (close_range(3, UINT_MAX, 0))
         return 2;
     for (int fd = 0; fd < 3; ++fd) {
         struct stat s;
@@ -36,7 +37,7 @@ int main(int argc, char **argv) {
         return 7;
     if (open("/dev/null", O_RDONLY) != -1 || errno != EPERM)
         return 8;
-    char *args[] = {argv[1], NULL};
+    char *args[] = {argv[1], argv[2], NULL};
     char *env[] = {NULL};
     execve(argv[1], args, env);
     return 9;

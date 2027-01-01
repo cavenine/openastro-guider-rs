@@ -1,5 +1,8 @@
 """Join synthetic daemon observations and compare the pre-dispatch interval."""
 
+if not __debug__:
+    raise SystemExit("Verification requires Python assertions")
+
 import json
 from pathlib import Path
 import sys

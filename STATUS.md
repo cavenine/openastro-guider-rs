@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Run the Rust comparison concurrently with the isolated simulator and check that it can resume after interruption. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs. Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -47,6 +47,7 @@
 - [x] **Closed-loop simulation** · [Phase 9](#phase-9-closed-loop-simulation) — [Identity guiding](verification/phase9-review.md) matched the fork across eight simulated sessions.
 - [x] **Offline shadow comparison** · [Phase 10 review](verification/shadow-offline-review.md) — The isolated observer matched 120 synthetic frames and rejected five previously ambiguous records.
 - [x] **Simulated daemon capture** · [Full C++ trial](verification/shadow-daemon-review.md) — Rust matched 14 frames and all four guiding pulses after offline replay.
+- [x] **Concurrent simulation** · [Observer review](verification/shadow-concurrent-review.md) — C++ kept guiding while Rust was suspended. Rust matched all 14 frames after restart.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
 - [ ] **General availability** · [Phase 12](#phase-12-production-adoption) — Production replacement and rollback have been demonstrated.
@@ -221,8 +222,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Verify [OS restrictions, replay and restart](verification/shadow-offline-review.md) on x86-64 Linux.
   - [x] Recompute primary centroids, controller decisions and signed pulse plans from a [disposable daemon trial](verification/fixtures/shadow/daemon/README.md).
   - [x] Compare [simulated runs with and without a reader](verification/shadow-reader-review.md) through a stall, forced exit and restart.
+  - [x] Match the [concurrent Rust observer](verification/shadow-concurrent-review.md) against a control run and catch a reversed RA request at frame 9 during replay.
   - [ ] Verify isolation and dispatch timing with the production guider.
-  - [ ] Feed both engines the same observations and command timeline.
+  - [ ] Feed both engines the same field observations and command timeline.
 - [ ] **Explain field differences.**
   - [ ] Turn the first unexplained difference in each session into a reproducible case.
   - [ ] Resolve or approve differences before granting Rust control of hardware.

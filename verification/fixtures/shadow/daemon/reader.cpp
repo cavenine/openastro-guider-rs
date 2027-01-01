@@ -6,8 +6,10 @@
 int main(int argc, char** argv) {
     using namespace shadow_probe;
     struct stat info{};
-    if (argc != 2 || fstat(0, &info) || info.st_size != sizeof(Storage)
+    if ((argc != 2 && argc != 3) || fstat(0, &info) || info.st_size != sizeof(Storage)
         || (fcntl(0, F_GETFL) & O_ACCMODE) != O_RDONLY) return 1;
+    FILE* archive = argc == 3 ? std::fopen(argv[2], "wbx") : nullptr;
+    if (argc == 3 && !archive) return 7;
     unsigned count = std::atoi(argv[1]);
     if (!count || count > 24) return 2;
     const void* addr = mmap(nullptr, sizeof(Storage), PROT_READ, MAP_SHARED, 0, 0);
@@ -25,5 +27,10 @@ int main(int argc, char** argv) {
         image_row(stdout,image);
         move_row(stdout,move);
         if (fflush(stdout)) return 6;
+        if (archive) {
+            image_row(archive,image);
+            move_row(archive,move);
+            if (fflush(archive)) return 8;
+        }
     }
 }
