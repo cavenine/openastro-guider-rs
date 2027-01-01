@@ -9,3 +9,6 @@ description = "Passive comparison of synchronized observation streams"
 guider-session = { path = "../guider-session", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+guider-algorithms = { path = "../guider-algorithms" }

@@ -209,6 +209,7 @@ dependencies = [
 name = "guider-shadow"
 version = "0.0.0"
 dependencies = [
+ "guider-algorithms",
  "guider-session",
  "serde",
  "serde_json",

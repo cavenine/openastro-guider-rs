@@ -128,3 +128,11 @@ if __name__ == "__main__":
 
         check(work, "fixtures/shadow/session.ndjson", ["observer", "recorded_session"],
               '"field":"requested_ms","frame":4', change_shadow)
+
+        def change_trial(rows):
+            fields = rows[8].split(",")
+            fields[7] = "-421"
+            rows[8] = ",".join(fields)
+
+        check(work, "fixtures/shadow/daemon/moves.csv", ["daemon", "daemon_decisions"],
+              "SHADOW-007 frame 9 request", change_trial)
