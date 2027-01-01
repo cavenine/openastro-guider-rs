@@ -149,3 +149,68 @@ fn stale_flux_expires_on_append_and_disabled_gate_tracks() {
     assert_eq!(t.update(sample(10000, 10.)), Decision::Accept);
     assert_eq!(t.last().unwrap().mass, 10.);
 }
+#[test]
+fn disabled_gate_keeps_last_exposure_and_history() {
+    let mut t = steady();
+    t.mass_tolerance = None;
+    t.update(Observation {
+        exposure_ms: 1000,
+        ..sample(10000, 100.)
+    });
+    t.mass_tolerance = Some(0.5);
+    assert_eq!(t.update(sample(12000, 10.)), Decision::MassChange);
+}
+#[test]
+fn inclusive_window_upper_median_and_jump_history() {
+    let mut t = Tracker::default();
+    for _ in 0..4 {
+        t.update(sample(0, 100.));
+    }
+    assert_eq!(
+        t.update(Observation {
+            jump: Some(Jump {
+                distance: 5.,
+                average: 1.,
+                tolerance: 4.
+            }),
+            ..sample(10, 100.)
+        }),
+        Decision::Jump
+    );
+    assert_eq!(t.update(sample(45000, 10.)), Decision::Accept);
+    assert_eq!(t.update(sample(45001, 10.)), Decision::MassChange);
+    let mut t = Tracker::default();
+    for (i, v) in [50., 50., 50., 100., 100., 100.].into_iter().enumerate() {
+        t.update(sample(i as u64, v));
+    }
+    assert_eq!(t.update(sample(6, 120.)), Decision::Accept);
+}
+#[test]
+fn brighter_check_uses_raw_flux_after_rescaling() {
+    let mut t = Tracker::default();
+    for i in 0..=5 {
+        assert_eq!(
+            t.update(Observation {
+                auto: true,
+                ..sample(i, if i == 5 { 234. } else { 156. })
+            }),
+            Decision::Accept
+        );
+    }
+}
+#[test]
+fn enabling_auto_after_disabled_start_clears_manual_flux() {
+    let mut t = Tracker::default();
+    t.mass_tolerance = None;
+    for i in 0..5 {
+        t.update(sample(i, 100.));
+    }
+    t.mass_tolerance = Some(0.5);
+    assert_eq!(
+        t.update(Observation {
+            auto: true,
+            ..sample(5, 100.)
+        }),
+        Decision::Accept
+    );
+}

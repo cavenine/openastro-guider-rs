@@ -31,11 +31,12 @@ struct Mass {
     samples: VecDeque<(u64, f64)>,
     high: f64,
     low: Option<f64>,
-    exposure: Option<u32>,
+    exposure: u32,
+    auto_ms: Option<u32>,
     brighter: bool,
 }
 impl Mass {
-    fn rejected(&mut self, value: f64, threshold: f64, near: bool) -> bool {
+    fn rejected(&mut self, raw: f64, threshold: f64, near: bool) -> bool {
         if self.samples.len() < 5 {
             self.brighter = false;
             return false;
@@ -48,10 +49,12 @@ impl Mass {
         let low = low + 0.05 * (med - low);
         self.low = Some(low);
         let upper = self.high * (1. + threshold);
+        let scale = f64::from(self.auto_ms.unwrap_or(1));
+        let value = raw / scale;
         let changed =
             value < low * (1. - threshold) || value > upper || value > med * (1. + 2. * threshold);
-        let bright = changed && value > med && near;
-        let confirmed = bright && (value <= upper || self.brighter);
+        let bright = changed && raw > med * scale && near;
+        let confirmed = bright && (raw <= upper * scale || self.brighter);
         self.brighter = bright;
         changed && !confirmed
     }
@@ -60,7 +63,8 @@ impl Mass {
         while self.samples.front().is_some_and(|p| p.0 < oldest) {
             self.samples.pop_front();
         }
-        self.samples.push_back((now, value));
+        self.samples
+            .push_back((now, value / f64::from(self.auto_ms.unwrap_or(1))));
     }
 }
 
@@ -107,24 +111,20 @@ impl Tracker {
             self.wait(now, true);
             return Decision::Lost;
         }
-        let exposure = (!obs.auto).then_some(obs.exposure_ms);
-        if self.mass.exposure != exposure {
-            self.mass = Mass {
-                exposure,
-                ..Mass::default()
-            };
-        }
-        let value = if obs.auto {
-            star.mass / f64::from(obs.exposure_ms)
-        } else {
-            star.mass
-        };
         if let Some(t) = self.mass_tolerance {
+            let exposure = if obs.auto { 0 } else { obs.exposure_ms };
+            if self.mass.auto_ms.is_some() != obs.auto || self.mass.exposure != exposure {
+                self.mass = Mass {
+                    exposure,
+                    ..Mass::default()
+                };
+            }
+            self.mass.auto_ms = obs.auto.then_some(obs.exposure_ms);
             let near = self
                 .last
                 .is_some_and(|p| (p.x - star.x).hypot(p.y - star.y) <= 3.);
-            if self.mass.rejected(value, t, near) {
-                self.mass.append(now, value);
+            if self.mass.rejected(star.mass, t, near) {
+                self.mass.append(now, star.mass);
                 self.wait(now, true);
                 return Decision::MassChange;
             }
@@ -146,7 +146,7 @@ impl Tracker {
         } else {
             self.wait = None;
         }
-        self.mass.append(now, value);
+        self.mass.append(now, star.mass);
         self.last = Some(star);
         Decision::Accept
     }
