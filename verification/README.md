@@ -30,7 +30,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 5 · CAL-001 | Passed locally · 2026-12-31 | [Reviewed transforms](cal-transform.md) and [signed demands](../crates/guider-calibration/tests/axes.rs) including #348. |
 | Phase 5 · CAL-002 | Passed locally · 2026-12-31 | [Fit tests](../crates/guider-calibration/tests/fit.rs) cover both engagements, drift, slack and unreliable histories. |
 | Phase 5 · CAL-003 | Passed locally · 2026-12-31 | [Six reference sequences](fixtures/calibration/runs.txt) and [interruption probes](cal-run.md) in [run.rs](../crates/guider-calibration/tests/run.rs). |
-| Phase 5 · CAL-004 | Claimed · Codex · 2026-12-31 | Verify the separate Dec backlash trial and late stall in guider-calibration. |
+| Phase 5 · CAL-004 | Passed locally · 2026-12-31 | [Backlash trials](../crates/guider-calibration/tests/backlash.rs) reject secondary stalls after a provisional result. |
+| Phase 5 · CAL-005 | Claimed · Codex · 2026-12-31 | Verify adjustment and restore decisions in guider-calibration. |
 
 ## Future investigation
 
