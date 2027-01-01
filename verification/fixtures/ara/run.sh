@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if (( $# > 1 )) || [[ $# == 1 && $1 != --simulator ]]; then
-    echo "usage: bash verification/fixtures/ara/run.sh [--simulator]" >&2
+if (( $# > 1 )) || [[ $# == 1 && $1 != --simulator && $1 != --bridge-simulator ]]; then
+    echo "usage: bash verification/fixtures/ara/run.sh [--simulator | --bridge-simulator]" >&2
     exit 2
 fi
 cd "$(dirname "$0")/../../.."
@@ -26,6 +26,10 @@ frames="$PWD/verification/fixtures/session/frames.txt"
 cd "$work/probe"
 dotnet build -c Release -p:GeneratePackageOnBuild=false -p:NuGetAudit=false \
     -p:RestoreSources="$work" -p:EnableSourceLink=false
+if [[ ${1:-} == --bridge-simulator ]]; then
+    dotnet bin/Release/net10.0/Probe.dll "$daemon" --bridge-simulator
+    exit
+fi
 dotnet bin/Release/net10.0/Probe.dll "$daemon"
 dotnet bin/Release/net10.0/Probe.dll "$daemon" "$frames"
 if [[ ${1:-} == --simulator ]]; then

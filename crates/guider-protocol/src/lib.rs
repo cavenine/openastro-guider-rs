@@ -1,4 +1,5 @@
 //! PHD2 event server wire format. The caller owns timestamps and session state.
+pub mod bridge;
 mod setup;
 mod telemetry;
 use serde_json::{Value, json};
@@ -12,6 +13,7 @@ pub const MAX_LINE: usize = 1024;
 #[derive(Clone, Copy)]
 pub struct Snapshot {
     pub exposure_ms: u32,
+    mount: &'static str,
     tracking: Option<Tracking>,
     settling: bool,
 }
@@ -19,6 +21,7 @@ impl Default for Snapshot {
     fn default() -> Self {
         Self {
             exposure_ms: 1000,
+            mount: "Replay",
             tracking: None,
             settling: false,
         }
@@ -47,7 +50,7 @@ impl Snapshot {
         version["Fork"] = FORK.into();
         let mut events = vec![version];
         if let Some(track) = self.tracking {
-            events.extend(track.catch_up(host, ms));
+            events.extend(track.catch_up(host, ms, self.mount));
         }
         events.push(self.state_event(host, ms));
         events

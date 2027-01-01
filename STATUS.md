@@ -2,9 +2,9 @@
 
 **Updated January 1, 2027 · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. ARA now drives a [simulated guiding session](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) through Rust and AlpacaBridge. The trial uses a fixed star and calibration. No physical equipment has been tested.
 
-**Next up** — Arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -43,6 +43,7 @@
 - [x] **Read-only daemon** · [Phase 8](#phase-8-daemon-and-client-compatibility) — ARA followed a replay across reconnect. Independent readers verified [images](verification/fixtures/http/README.md) and [guide logs](verification/fixtures/insight/README.md).
 - [x] **Linux trial** · [Phase 8](#phase-8-daemon-and-client-compatibility) — [Two packages and C++ rollback](verification/fixtures/package/README.md) tested locally.
 - [x] **Client integration** · [Phase 8 review](verification/phase8-review.md) — ARA configured the simulator and independently followed replay across disconnect.
+- [x] **End-to-end simulated guiding** · [Independent review](verification/alpha-review.md) — ARA started guiding, dithered, settled and stopped through the Rust daemon and AlpacaBridge.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [x] **Closed-loop simulation** · [Phase 9](#phase-9-closed-loop-simulation) — [Identity guiding](verification/phase9-review.md) matched the fork across eight simulated sessions.
 - [x] **Offline shadow comparison** · [Phase 10 review](verification/shadow-offline-review.md) — The isolated observer matched 120 synthetic frames and rejected five previously ambiguous records.
@@ -57,22 +58,22 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**4150 of 4150 measured Rust lines and 1028 of 1028 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup, the closed-loop model and passive comparison. These counts exclude Python, C++ and test drivers.
+**4522 of 4522 measured Rust lines and 1094 of 1094 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulated equipment control, the closed-loop model and passive comparison. These counts exclude C#, Python, C++ and test drivers.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 4150/4150 · 100% | At least 95% with no regression |
+| Workspace lines | 4522/4522 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 391/391 lines · 96/96 branch outcomes · 26 focused tests | Verify observed state and recovery under faults |
-| [Session decisions and replay](verification/fixtures/session/README.md) | 525/525 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
+| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 424/424 lines · 106/106 branch outcomes · 27 focused tests | Verify observed state and recovery under faults |
+| [Session decisions and replay](verification/fixtures/session/README.md) | 528/528 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
-| [Daemon and protocol](verification/rpc-review.md) | 754/754 lines · 108/108 branch outcomes · 18 focused tests | Verify client isolation, wire behavior and compatibility |
+| [Daemon and protocol](verification/rpc-review.md) | 1090/1090 lines · 164/164 branch outcomes · 25 focused tests | Verify client isolation, wire behavior and compatibility |
 | [Closed-loop simulator](verification/fixtures/simulation/README.md) | 53/53 lines · 10/10 branch outcomes · 960 matching pulse pairs | Match the fork and satisfy independent performance limits |
 | [Passive observer](verification/fixtures/shadow/README.md) | 140/140 lines · 44/44 branch outcomes · five process tests | Compare complete captures and reject ambiguous records |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
@@ -194,7 +195,8 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] Verify [slow, disconnected and reconnecting clients](verification/rpc-review.md) leave guiding decisions unchanged during replay.
   - [x] Verify the [ARA event listener and read-only calls](verification/fixtures/ara/README.md) against the Rust process.
 - [ ] **Drive a simulated imaging session for alpha.**
-  - [ ] Guide through ARA and AlpacaBridge together without changing either client or bridge.
+  - [x] [Guide through ARA and AlpacaBridge](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) with unchanged client and Bridge production code and a custom fake star.
+  - [x] Verify [early stop, pulse interruption, reconnect and shutdown](verification/alpha-review.md#reassessment-after-corrections).
   - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.
 - [ ] **Test the proposed drop-in installation.**
   - [x] Check [offline migration on synthetic copies](verification/fixtures/migration/README.md) of profiles, calibration, dark library and defect map.
@@ -262,6 +264,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2027-01-01 | The fixed simulator passed with local x86-64 and remote ARM64 Bridge processes. Keep Alpha pending until saved captures, profile control and migration are verified. | [ARA trial](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) · [Review](verification/alpha-review.md) |
 | 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) |
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 8 passed [hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) and independent review for ARA integration and disconnect handling. Keep C++ for imaging until end-to-end control and migration work in Rust. | [Exit review](verification/phase8-review.md) · [Service trial](verification/fixtures/package/README.md) |

@@ -7,7 +7,7 @@ pub(super) struct Tracking {
     star: Option<Vec2>,
 }
 impl Tracking {
-    pub fn catch_up(self, host: &str, ms: u64) -> Vec<Value> {
+    pub fn catch_up(self, host: &str, ms: u64, mount: &str) -> Vec<Value> {
         let position = |name, x: f64, y: f64| {
             let mut e = event(name, host, ms);
             e["X"] = x.into();
@@ -19,7 +19,7 @@ impl Tracking {
             events.push(position("StarSelected", x, y))
         }
         let mut calibrated = event("CalibrationComplete", host, ms);
-        calibrated["Mount"] = "Replay".into();
+        calibrated["Mount"] = mount.into();
         events.push(calibrated);
         if self.star.is_some() {
             events.push(event("StartGuiding", host, ms))
@@ -38,6 +38,17 @@ impl Snapshot {
     pub(super) fn state_event(&self, host: &str, ms: u64) -> Value {
         let mut e = event("AppState", host, ms);
         e["State"] = self.state().into();
+        e
+    }
+    pub fn settle_done(&mut self, host: &str, ms: u64, ok: bool, total: u64, drops: u64) -> Value {
+        self.settling = false;
+        let mut e = event("SettleDone", host, ms);
+        e["Status"] = u8::from(!ok).into();
+        e["TotalFrames"] = total.into();
+        e["DroppedFrames"] = drops.into();
+        if !ok {
+            e["Error"] = "settling failed".into()
+        }
         e
     }
     /// Reference replay has perpendicular camera axes and Identity control.
@@ -109,14 +120,7 @@ impl Snapshot {
                     events.push(e)
                 }
                 Output::SettleDone(ok, total, drops) => {
-                    self.settling = false;
-                    let mut e = make("SettleDone");
-                    e["Status"] = u8::from(!ok).into();
-                    e["TotalFrames"] = total.into();
-                    e["DroppedFrames"] = drops.into();
-                    if !ok {
-                        e["Error"] = "settling failed".into()
-                    }
+                    let e = self.settle_done(host, utc_ms, ok, total, drops);
                     events.push(e)
                 }
                 Output::Correction(Vec2(x, y), plan) => {
@@ -125,7 +129,7 @@ impl Snapshot {
                         star: Some(position),
                     });
                     let mut e = step("GuideStep");
-                    e["Mount"] = "Replay".into();
+                    e["Mount"] = self.mount.into();
                     if plan.requested.0 != plan.limited.0 {
                         e["RALimited"] = true.into()
                     }

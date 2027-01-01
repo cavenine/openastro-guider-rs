@@ -140,6 +140,9 @@ impl Session {
     pub fn measurement(&self) -> Option<Star> {
         self.tracker.measurement()
     }
+    pub fn lock_position(&self) -> Vec2 {
+        self.lock
+    }
     pub fn average_distance(&self) -> Option<f64> {
         self.average
     }

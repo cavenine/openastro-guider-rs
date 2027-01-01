@@ -9,14 +9,16 @@ using OpenAstroAra.Equipment.Equipment.MyGuider.PHD2;
 using OpenAstroAra.Profile.Interfaces;
 
 bool simulator = args.Length == 2 && args[1] == "--simulator";
-bool replay = args.Length == 2 && !simulator;
-using var daemon = Process.Start(new ProcessStartInfo(args[0], replay ? "--replay --port 0" : simulator ? "--simulator --port 0" : "--port 0") {
+bool bridge = args.Length == 2 && args[1] == "--bridge-simulator";
+bool replay = args.Length == 2 && !simulator && !bridge;
+string mode = replay ? "--replay " : simulator || bridge ? args[1] + " " : "";
+using var daemon = Process.Start(new ProcessStartInfo(args[0], mode + "--port 0") {
     RedirectStandardInput = replay,
     RedirectStandardOutput = true,
     UseShellExecute = false
 });
 try {
-    await Probe().WaitAsync(TimeSpan.FromSeconds(15));
+    await Probe().WaitAsync(TimeSpan.FromSeconds(bridge ? 40 : 15));
 } catch (Exception error) {
     Console.Error.WriteLine(error.Message);
     Environment.ExitCode = 1;
@@ -35,11 +37,13 @@ async Task Probe() {
     Profile.Settings = new OpenAstroAra.Profile.GuiderSettings {
         PHD2ServerHost = "127.0.0.1", PHD2ServerPort = port, PHD2ProfileId = 1,
         RAAggressiveness = 0, DecAggressiveness = 0, MinimumMove = 0, DecMinimumMove = 0,
-        GuideExposureMs = 2000, DecGuideMode = "north", GuideCameraGain = 37
+        GuideExposureMs = bridge ? 1000 : 2000, DecGuideMode = bridge ? "auto" : "north",
+        GuideCameraGain = bridge ? 0 : 37, PHD2ROIPct = 100, AutoRetryStartGuiding = false,
+        DitherMainPx = 1, DitherRAOnly = true, SettleArcsec = 2.25, SettleTime = 1, SettleTimeout = 10
     };
     using var client = new PHD2Guider(DispatchProxy.Create<IProfileService, Profile>());
-    if (simulator) {
-        await ConnectSimulator(client, port);
+    if (simulator || bridge) {
+        await ConnectSimulator(client, port, bridge);
         return;
     }
     var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -146,7 +150,7 @@ async Task Probe() {
     Check("daemon exited", false, daemon.HasExited);
 }
 
-static async Task ConnectSimulator(PHD2Guider client, int port) {
+static async Task ConnectSimulator(PHD2Guider client, int port, bool bridge) {
     // Use independent sockets so readbacks cannot come from Ara's settings or cache.
     async Task<JsonElement> Read(string method) {
         using var socket = new TcpClient();
@@ -169,7 +173,7 @@ static async Task ConnectSimulator(PHD2Guider client, int port) {
     Check("initial equipment", false, (await Read("get_connected")).GetBoolean());
     Check("initial exposure (ms)", 1000, (await Read("get_exposure")).GetInt32());
     Check("initial Dec mode", "Auto", (await Read("get_dec_guide_mode")).GetString());
-    Check("initial gain (%)", 0, (await Read("get_camera_gain")).GetProperty("Gain").GetInt32());
+    if (!bridge) Check("initial gain (%)", 0, (await Read("get_camera_gain")).GetProperty("Gain").GetInt32());
     Check("Connect", true, await client.Connect(CancellationToken.None));
     Check("Ara connected", true, client.Connected);
     Check("Ara fork", "openastro-guider", client.GuiderFork);
@@ -180,17 +184,88 @@ static async Task ConnectSimulator(PHD2Guider client, int port) {
     Check("Ara pixel scale", 1.5, client.PixelScale);
     Check("Ara shift enabled", false, client.ShiftEnabled);
     Check("equipment", true, (await Read("get_connected")).GetBoolean());
-    Check("exposure (ms)", 2000, (await Read("get_exposure")).GetInt32());
-    Check("Dec mode", "North", (await Read("get_dec_guide_mode")).GetString());
-    var gain = await Read("get_camera_gain");
-    Check("gain (%)", (true, 37), (gain.GetProperty("HasGainControl").GetBoolean(), gain.GetProperty("Gain").GetInt32()));
+    Check("exposure (ms)", bridge ? 1000 : 2000, (await Read("get_exposure")).GetInt32());
+    Check("Dec mode", bridge ? "Auto" : "North", (await Read("get_dec_guide_mode")).GetString());
     Check("lock shift", false, (await Read("get_lock_shift_params")).GetProperty("enabled").GetBoolean());
+    var gain = await Read("get_camera_gain");
+    if (bridge) {
+        Check("gain control", false, gain.GetProperty("HasGainControl").GetBoolean());
+        await GuideWithBridge(client);
+        Check("equipment after release", false, (await Read("get_connected")).GetBoolean());
+    } else {
+        Check("gain (%)", (true, 37), (gain.GetProperty("HasGainControl").GetBoolean(), gain.GetProperty("Gain").GetInt32()));
+    }
     var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     client.PHD2ConnectionLost += (_, _) => disconnected.TrySetResult();
     client.Disconnect();
     await disconnected.Task;
     Check("Ara connected after disconnect", false, client.Connected);
-    Check("equipment after Ara disconnect", true, (await Read("get_connected")).GetBoolean());
+    Check("equipment after Ara disconnect", !bridge, (await Read("get_connected")).GetBoolean());
+}
+
+static async Task GuideWithBridge(PHD2Guider client) {
+    var markers = Channel.CreateBounded<PhdGuiderMarkerEventArgs>(32);
+    var correction = new TaskCompletionSource<PhdEventGuideStep>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    client.MarkerEvent += (_, marker) => {
+        if (!markers.Writer.TryWrite(marker))
+            markers.Writer.TryComplete(new Exception("Ara marker queue full"));
+    };
+    client.PropertyChanged += (_, change) => {
+        if (change.PropertyName == "AppState" && client.State == "Stopped") stopped.TrySetResult();
+    };
+
+    async Task<PhdGuiderMarkerEventArgs> Marker(string kind) {
+        var marker = await markers.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        Check("Ara marker", kind, marker.Kind);
+        return marker;
+    }
+
+    async Task Settled() {
+        await Marker("settle_begin");
+        var done = await Marker("settling");
+        do {
+            Check("settle hold (s)", (double?)1, done.SettleTimeSec);
+            done = await markers.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        } while (done.Kind == "settling");
+        Check("Ara marker", "settle_done", done.Kind);
+        Check("settle status", (int?)0, done.Status);
+        Check("settle error", null, done.Error);
+        Check("Ara settle error", null, client.LastSettleError);
+        Check("Ara settling", false, client.Settling);
+        Check("Ara state", "Guiding", client.State);
+    }
+
+    Check("StartGuiding", true, await client.StartGuiding(false, null, CancellationToken.None));
+    await Marker("guiding_started");
+    await Settled();
+    Check("dither and settle (guide px)", (1.0, 2.25, 1.5), client.DitherInGuidePixels());
+    client.GuideEvent += (_, step) => {
+        if (step is PhdEventGuideStep guide && guide.RADuration != 0) correction.TrySetResult(guide);
+    };
+    Check("Dither", true, await client.Dither(null, CancellationToken.None));
+    var offset = await Marker("dithered");
+    Check("dither offset (px)", ((double?)-1, (double?)0), (offset.Dx, offset.Dy));
+    await Settled();
+    var pulse = await correction.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    Check("Ara correction (ms)", ("West", 250.0, 0.0), (pulse.RADirection, pulse.RADuration, pulse.DECDuration));
+    Check("StopGuiding", true, await client.StopGuiding(CancellationToken.None));
+    await Marker("guiding_stopped");
+    await stopped.Task.WaitAsync(TimeSpan.FromSeconds(3));
+    Check("Ara state", "Stopped", client.State);
+    var ledger = Environment.GetEnvironmentVariable("BRIDGE_LEDGER")
+        ?? throw new Exception("Launch through verification/fixtures/bridge/alpha.py");
+    int count = 0;
+    foreach (var line in File.ReadLines(ledger)) {
+        using var row = JsonDocument.Parse(line);
+        var entry = row.RootElement;
+        Check($"Bridge pulse {++count} (direction, ms)", (3, 250),
+            (entry.GetProperty("direction").GetInt32(), entry.GetProperty("duration_ms").GetInt32()));
+    }
+    Check("Bridge received a pulse", true, count > 0);
+    var release = new Phd2SetConnected { Parameters = new[] { false } };
+    var reply = await client.SendMessage<GenericPhdMethodResponse>(release, 3000, notifyOnError: false);
+    Check("set_connected false", null, reply.error);
 }
 
 static void Check<T>(string label, T expected, T actual) {
@@ -204,6 +279,9 @@ public class Profile : DispatchProxy {
     protected override object Invoke(MethodInfo method, object[] args) => method.Name switch {
         "get_ActiveProfile" => Create<IProfile, Profile>(),
         "get_GuiderSettings" => Settings,
+        "get_CameraSettings" => Create<ICameraSettings, Profile>(),
+        "get_TelescopeSettings" => Create<ITelescopeSettings, Profile>(),
+        "get_PixelSize" or "get_FocalLength" => 0.0,
         "get_Id" => Guid.Empty,
         "get_Name" => "Test",
         _ => throw new NotSupportedException(method.Name)

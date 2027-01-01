@@ -66,7 +66,9 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 11 · TRIAL-001 | Reviewed · 2027-01-01 | [Loopback stop rehearsal](supervised-imaging.md) passed at each request boundary. [Independent review](trial-stop-review.md) covers delayed completions and restart. |
 | Phase 11 · TRIAL-002 | Reviewed · 2027-01-01 | [Dither rehearsal](trial-dither-review.md) passed including loss, recovery, settling and stop before exposure. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) passed on `2e107f4`. |
 | Phase 11 · TRIAL-003 | Awaiting field comparison and operator authorization | Follow the [trial checklist](supervised-imaging.md#operator-checklist-for-a-future-trial) after the client and equipment path is verified. |
-| Alpha · ALPHA-001 | Codex · 2027-01-01 | Connect ARA through the Rust daemon to isolated AlpacaBridge fakes. Verify guiding, dithering, settling and stop. |
+| Alpha · ALPHA-001 | Reviewed · 2027-01-01 | [ARA through Rust to Bridge](fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) passed on two Bridge architectures. [Independent review](alpha-review.md#reassessment-after-corrections) verified event ordering, cancellation and disconnect. |
+| Alpha · ALPHA-002 | Ready | Verify saved captures against the fork and ARA. Check frame identity across consecutive sessions, error responses and image bytes using an isolated temporary directory. |
+| Alpha · ALPHA-003 | Ready | Verify profile switching and persistence across daemon restarts. Compare migrated assets and calibrated measurements with the pinned reference. |
 
 ## Future investigation
 

@@ -2,7 +2,7 @@
 
 ![A telescope tracks a guide star in Ara as star trails give way to NGC 6188, the Dragons of Ara, in blue and gold SHO colors.](docs/images/openastro-guider-rs.png)
 
-A headless Rust autoguider based on OpenAstro Guider and PHD2. The daemon will own guiding and communicate with equipment exclusively through ASCOM Alpaca. Remote clients such as ARA must be able to disconnect without interrupting guiding.
+A headless Rust autoguider based on OpenAstro Guider and PHD2. The daemon owns the guiding session and communicates with simulated equipment through ASCOM Alpaca. The [ARA and AlpacaBridge trial](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) exercises guiding, dithering, settling and stop. Keep using the C++ guider for imaging.
 
 **[Project status and milestone checklist](STATUS.md)** — See what works today, what comes next, and when the Rust guider can replace the C++ service.
 

@@ -157,11 +157,14 @@ name = "guider-daemon"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "guider-alpaca",
+ "guider-equipment",
  "guider-protocol",
  "guider-session",
  "httparse",
  "jpeg-encoder",
  "serde_json",
+ "tiny_http",
  "tokio",
 ]
 

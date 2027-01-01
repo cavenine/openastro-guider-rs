@@ -837,3 +837,25 @@ fn supervised_dither_recovery() {
         ]
     );
 }
+
+#[test]
+fn simulator_identity() {
+    use tiny_http::{Response, Server};
+    for invalid in [
+        json!({}),
+        json!({"ErrorNumber":1,"Value":[{}]}),
+        json!({"ErrorNumber":0,"Value":[{"Vendor":"other"}]}),
+    ] {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let serve = std::thread::spawn(move || {
+            let request = server.recv().unwrap();
+            assert_eq!(request.url(), "/management/v1/configureddevices");
+            request
+                .respond(Response::from_string(invalid.to_string()))
+                .unwrap();
+        });
+        assert_eq!(verify_simulator(port, "Camera"), Err(Error::Invalid));
+        serve.join().unwrap();
+    }
+}

@@ -1,6 +1,6 @@
 # Phase 11 supervised imaging
 
-**Simulation only.** The [Phase 10 field comparison](shadow-source-review.md#evidence-that-would-change-the-verdict) is outstanding. The Rust daemon lacks the end-to-end equipment control path. These tests use isolated HTTP fakes. They grant no permission to operate a rig.
+**Simulation only.** The [Phase 10 field comparison](shadow-source-review.md#evidence-that-would-change-the-verdict) is outstanding. The [end-to-end trial](alpha-review.md) covers one simulator profile. A working rig remains unverified. These tests use isolated HTTP fakes. They grant no permission to operate a rig.
 
 ## TRIAL-001 · Stop during a correction
 

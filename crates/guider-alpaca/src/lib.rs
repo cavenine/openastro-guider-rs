@@ -104,3 +104,41 @@ fn wait(time: &mut dyn Clock, ms: u64) -> Result<()> {
 
 mod gear;
 pub use gear::*;
+
+/// Check the dedicated Bridge test process before making any device requests.
+/// This simulator marker is a guard against misconfiguration, not authentication.
+pub fn verify_simulator(port: u16, kind: &str) -> Result<()> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(3)))
+        .build()
+        .into();
+    let bytes = agent
+        .get(format!(
+            "http://127.0.0.1:{port}/management/v1/configureddevices"
+        ))
+        .call()
+        .map_err(|_| Error::Transport)?
+        .body_mut()
+        .with_config()
+        .limit(65536)
+        .read_to_vec()
+        .map_err(|_| Error::Transport)?;
+    let reply: Value = serde_json::from_slice(&bytes).map_err(|_| Error::Invalid)?;
+    let [device] = reply["Value"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    else {
+        return Err(Error::Invalid);
+    };
+    if reply["ErrorNumber"] != 0
+        || device["Vendor"] != "remotealpaca-fake"
+        || device["DeviceType"] != kind
+        || device["DeviceNumber"] != 0
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
+}

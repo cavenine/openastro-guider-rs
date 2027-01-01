@@ -23,7 +23,7 @@ impl Default for Setup {
 fn parameter<'a>(params: &'a Value, name: &str, index: usize) -> Option<&'a Value> {
     params.get(name).or_else(|| params.get(index))
 }
-fn device(params: &Value, index: usize) -> Result<Option<usize>, ()> {
+pub(super) fn device(params: &Value, index: usize) -> Result<Option<usize>, ()> {
     let Some(v) = parameter(params, "device", index) else {
         return Ok(None);
     };

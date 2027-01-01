@@ -10,6 +10,9 @@ impl AlpacaCamera {
             sensor: None,
         }
     }
+    pub fn sensor(&self) -> Option<Region> {
+        self.sensor
+    }
     fn number(&mut self, name: &str) -> Result<usize> {
         self.device
             .get(name)?

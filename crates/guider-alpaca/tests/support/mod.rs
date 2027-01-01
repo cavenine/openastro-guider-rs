@@ -113,6 +113,9 @@ impl Fake {
         self.state.lock().unwrap()
     }
     pub fn new(device: &'static str, w: usize, h: usize) -> Self {
+        Self::at(device, w, h, 2)
+    }
+    pub fn at(device: &'static str, w: usize, h: usize, index: u32) -> Self {
         let server = Arc::new(Server::http("127.0.0.1:0").unwrap());
         let addr = server.server_addr().to_ip().unwrap();
         let props=serde_json::from_value(json!({"connected":false,"cameraxsize":w,"cameraysize":h,"binx":1,"biny":1,"startx":0,"starty":0,"numx":w,"numy":h,"camerastate":0,"imageready":true,"slewing":false,"canpulseguide":true,"ispulseguiding":false,"mechanicalposition":12.5,"reverse":true,"position":44.0,"interfaceversion":3})).unwrap();
@@ -128,9 +131,20 @@ impl Fake {
             while let Ok(mut req) = s.recv() {
                 let mut body = String::new();
                 req.as_reader().read_to_string(&mut body).unwrap();
+                if req.url() == "/management/v1/configureddevices" {
+                    let kind = if device == "camera" {
+                        "Camera"
+                    } else {
+                        "Telescope"
+                    };
+                    let response = json!({"ErrorNumber":0,"Value":[{"DeviceType":kind,"DeviceNumber":index,"Vendor":"remotealpaca-fake"}]});
+                    req.respond(Response::from_string(response.to_string()))
+                        .unwrap();
+                    continue;
+                }
                 let url = req
                     .url()
-                    .strip_prefix(&format!("/api/v1/{device}/2/"))
+                    .strip_prefix(&format!("/api/v1/{device}/{index}/"))
                     .unwrap();
                 let (op, form) = if req.method().as_str() == "GET" {
                     url.split_once('?').unwrap()
