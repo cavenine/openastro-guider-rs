@@ -27,7 +27,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 4 · STAR-002 | Passed locally · 2026-12-31 | [Nine tracking tests](fixtures/stars/tracking-verdict.md) passed after three exposure fixes. |
 | Phase 4 · STAR-003 | Reviewed · 2026-12-31 | [15 tests](phase4-review.md) cover #343, #262, noise, reference drift and 36 sustained shifts. |
 | Phase 4 exit | Passed · 2026-12-31 | [32 star tests](fixtures/stars/README.md), workspace, seven negative controls and both coverage gates passed locally. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510) passed workspace, reference and negative controls on `7806541`. |
-| Phase 5 · CAL-001 | Ready | Independently derive signed camera-to-mount transforms and inverse cases for #348, including mirrored and non-orthogonal axes. Review [fork changes](fork-review.md) before freezing expectations. |
+| Phase 5 · CAL-001 | Passed locally · 2026-12-31 | [Reviewed transforms](cal-transform.md) and [signed demands](../crates/guider-calibration/tests/axes.rs) including #348. |
+| Phase 5 · CAL-002 | Claimed · Codex · 2026-12-31 | Separate drift and backlash from commanded RA motion in guider-calibration. |
 
 ## Future investigation
 

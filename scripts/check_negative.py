@@ -89,3 +89,9 @@ if __name__ == "__main__":
 
         check(work, "fixtures/stars/observed.json", ["stars", "fork_measurements"],
               "STAR-001 pair x expected 16.5 got 16.4", change_star)
+
+        def change_axis(rows):
+            rows[1] = rows[1].replace(",4,-3,", ",4,3,")
+
+        check(work, "fixtures/calibration/axes.csv", ["axes", "reviewed_axes"],
+              "CAL-001 row 1 expected 3 got -", change_axis)
