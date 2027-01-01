@@ -262,7 +262,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
-| 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) |
+| 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) |
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 8 passed [hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) and independent review for ARA integration and disconnect handling. Keep C++ for imaging until end-to-end control and migration work in Rust. | [Exit review](verification/phase8-review.md) · [Service trial](verification/fixtures/package/README.md) |
 | 2026-12-31 | The concurrent simulation passed locally. Keep C++ in control pending synchronized field observations. | [Independent review](verification/shadow-concurrent-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53088571393) |
