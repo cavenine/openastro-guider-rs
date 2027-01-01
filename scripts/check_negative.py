@@ -49,6 +49,10 @@ def corrupt_correction(step):
     return change
 
 
+def change_star(data):
+    data["pair"]["observed"][1] = 16.5
+
+
 def change_dark(data):
     data["pedestal"]["corrected"][1] = 31
 
@@ -82,3 +86,6 @@ if __name__ == "__main__":
 
         check(work, "fixtures/image/observed.json", ["corpus", "dark_correction"],
               "pedestal corrected pixel (1,0) expected 31 got 30", change_dark)
+
+        check(work, "fixtures/stars/observed.json", ["stars", "fork_measurements"],
+              "STAR-001 pair x expected 16.5 got 16.4", change_star)
