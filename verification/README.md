@@ -16,7 +16,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 2 · ResistSwitch | Reviewed locally · 2026-12-31 | [Eight reference traces](fixtures/resist-switch/review.md) and [independent Rust verification](fixtures/resist-switch/implementation-review.md) passed for validated settings and finite inputs. |
 | Phase 2 · Filters | Reviewed locally · 2026-12-31 | [453 observations and Hysteresis settings](fixtures/filters/implementation-review.md) passed. |
 | Phase 2 · Predictive PEC | Reviewed locally · 2026-12-31 | [141 steps](fixtures/predictive-pec/implementation-review.md) and [three nine-hour feedback replays](phase2.md#correct) passed. Keep the latest 2048 cells. |
-| Phase 2 exit | Passed locally · 2026-12-31 | [Independent approval](phase2-review.md) covers the reviewed algorithm scenarios. [Commands, coverage and intentional differences](phase2.md). Hosted verification remains unrun for this phase. |
+| Phase 2 exit | Passed locally · 2026-12-31 | [Independent approval](phase2-review.md) covers the reviewed algorithm scenarios. [Commands, coverage and intentional differences](phase2.md). [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) passed on `9a26dab`, including all five mismatch and recovery checks. |
 | Phase 3 · IMG-001 | Ready | Start the [reference image corpus](../STATUS.md#phase-3-image-processing) with a small synthetic 16-bit frame and a known dark frame. Record dimensions, pixel order, subtraction, clipping and the expected pixels independently before implementing. |
 
 ## Future investigation

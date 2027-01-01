@@ -1,6 +1,6 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 2 complete locally · Phase 3 next**
+**Updated December 31, 2026 · Phase 2 complete · Phase 3 next**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. The daemon cannot guide a telescope yet.
 
@@ -92,7 +92,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 2. Guide algorithms
 
-**Complete locally · December 31, 2026** — [Independent review](verification/phase2-review.md) approved the tested single-axis corrections.
+**Complete · December 31, 2026** — [Independent review](verification/phase2-review.md) approved the tested single-axis corrections.
 
 - [x] **Match the reviewed controller behavior.**
   - [x] Match the [Hysteresis pilot](verification/fixtures/hysteresis/review.md).
@@ -220,7 +220,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
-| 2026-12-31 | Phase 2 passed locally. Keep the newest prediction history. Phase 3 can begin. | [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
+| 2026-12-31 | Phase 2 passed locally and in CI. Keep the newest prediction history. Phase 3 can begin. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) · [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
 | 2026-12-31 | Phase 2 started. Rust matched the pinned ResistSwitch kernel locally. | [Independent expectations](verification/fixtures/resist-switch/review.md) · [Tests](crates/guider-algorithms/tests/resist_switch.rs) |
 | 2026-12-31 | Phase 1 passed. GitHub detected both induced mismatches and confirmed recovery on commit `11176b3`. | [Hosted run](https://github.com/cavenine/openastro-guider-rs/actions/runs/53050275942) · [Independent review](verification/phase1-review.md) |
