@@ -26,6 +26,8 @@ Run `cargo test --locked -p guider-image` for the [image corpus](verification/fi
 
 Run `cargo test --locked -p guider-stars` for [star detection, recovery and field motion](verification/fixtures/stars/README.md). The [fork review](verification/fork-review.md) tracks newer OpenAstro fixes and remaining gaps.
 
+Run `cargo test --locked -p guider-calibration` for [axis measurements, simulated calibration and reuse](verification/fixtures/calibration/README.md).
+
 ## Continuous integration
 
 [Guider verification](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) checks pull requests and pushes to main on a single standard Linux runner. Documentation-only updates skip automatic runs. New runs cancel superseded runs on the same ref and event. Routine jobs have an eight-minute timeout and upload no artifacts.

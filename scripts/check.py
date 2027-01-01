@@ -21,4 +21,4 @@ for args in (
     result = subprocess.run(args)
     if result.returncode:
         sys.exit(result.returncode)
-print("Workspace and reference checks passed. Guide algorithms, Guiding Assistant, image and star tests passed locally.")
+print("Workspace and reference checks passed. Guide algorithms, Guiding Assistant, image, star and calibration tests passed locally.")

@@ -31,7 +31,9 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 5 · CAL-002 | Passed locally · 2026-12-31 | [Fit tests](../crates/guider-calibration/tests/fit.rs) cover both engagements, drift, slack and unreliable histories. |
 | Phase 5 · CAL-003 | Passed locally · 2026-12-31 | [Six reference sequences](fixtures/calibration/runs.txt) and [interruption probes](cal-run.md) in [run.rs](../crates/guider-calibration/tests/run.rs). |
 | Phase 5 · CAL-004 | Passed locally · 2026-12-31 | [Backlash trials](../crates/guider-calibration/tests/backlash.rs) reject secondary stalls after a provisional result. |
-| Phase 5 · CAL-005 | Claimed · Codex · 2026-12-31 | Verify adjustment and restore decisions in guider-calibration. |
+| Phase 5 · CAL-005 | Reviewed · 2026-12-31 | [Adjustment, rotation and restore](cal-adjust.md) plus the [clear guard review](phase5-review.md). |
+| Phase 5 exit | Passed locally · 2026-12-31 | [30 calibration tests](fixtures/calibration/README.md), six C++ replays, eight negative controls and both coverage gates passed. |
+| Phase 6 · SESSION-001 | Ready | Define an independently reviewed replay with monotonic frame times, calibration reports, delayed pulse completions and stop. Check [fork issues](fork-issues.md) #294, #369 and #370. Resolve GA-002, PEC-005 and IMG-004 before integrating affected behavior. |
 
 ## Future investigation
 
