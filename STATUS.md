@@ -167,9 +167,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [x] **Exercise equipment operations.**
   - [x] Connect a [simulated camera, mount and rotator](verification/fixtures/alpaca/README.md) without vendor libraries.
   - [x] Confirm commanded state against [observed device responses](crates/guider-alpaca/tests/device.rs).
-- [ ] **Recover from faults.**
-  - [ ] Restore the full sensor after losing a star in a cropped exposure.
-  - [ ] Test partial writes, connection loss, failed pulses and late responses.
+- [x] **Recover from faults.**
+  - [x] [Restore the full sensor](verification/fixtures/alpaca/README.md#alpaca-003) after losing a star in a cropped exposure.
+  - [x] Test [partial writes, connection loss, failed pulses and late responses](crates/guider-alpaca/tests/device.rs).
 
 ### Phase 8. Daemon and client compatibility
 

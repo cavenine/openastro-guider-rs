@@ -30,6 +30,8 @@ Run `cargo test --locked -p guider-calibration` for [axis measurements, simulate
 
 Run `cargo test --locked -p guider-session -p guider-recording` for [headless session and replay checks](verification/fixtures/session/README.md). The [historical guide log comparison](verification/rc51-review.md) runs separately with a local fork checkout.
 
+Run `cargo test --locked -p guider-alpaca` for [camera, mount, rotator and recovery tests](verification/fixtures/alpaca/README.md). These use a stateful HTTP simulator on loopback.
+
 ## Continuous integration
 
 [Guider verification](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) checks pull requests and pushes to main on a single standard Linux runner. Documentation-only updates skip automatic runs. New runs cancel superseded runs on the same ref and event. Routine jobs have an eight-minute timeout and upload no artifacts.

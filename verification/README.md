@@ -41,7 +41,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 6 exit | Passed · 2026-12-31 | [Independent approval](phase6-review.md), workspace checks, nine negative controls and both coverage gates passed locally. Release replay passed including RC51. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488) verified workspace, reference pilots and negative controls on `222c355`. |
 | Phase 7 · ALPACA-001 | [Reviewed](alpaca-camera-review.md) · 2026-12-31 | [Loopback camera](fixtures/alpaca/README.md) checked readbacks, recovery, cancellation and delayed replies against the [reference probes](alpaca-camera.md). |
 | Phase 7 · ALPACA-002 | Passed locally · 2026-12-31 | [Pulse deadlines, failed observations and rotator coordinates](fixtures/alpaca/README.md#alpaca-002). |
-| Phase 7 · ALPACA-003 | Ready | Exercise session recovery from star loss, reconnect and uncertain RA pulses using the same loopback equipment. |
+| Phase 7 · ALPACA-003 | Passed locally · 2026-12-31 | [Session worker](fixtures/alpaca/README.md#alpaca-003) exercised full-frame recovery, standalone camera operation, reconnect and uncertain RA pulses. |
 
 ## Future investigation
 

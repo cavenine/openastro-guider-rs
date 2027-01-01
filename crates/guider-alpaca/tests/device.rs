@@ -407,3 +407,274 @@ fn delayed_ack_and_stop_during_poll() {
         assert_eq!(m.pulse(&mut t, Direction::West, 100), Reply::Unknown);
     }
 }
+
+use guider_session::{
+    Config, Fault, Input, Output, Session,
+    equipment::{Recovery, Worker},
+};
+fn run(
+    s: &mut Session,
+    w: &mut Worker,
+    t: &mut Time,
+    c: &mut AlpacaCamera,
+    m: &mut AlpacaMount,
+    events: &[Output],
+) -> (Vec<Output>, Recovery) {
+    let mut done = None;
+    for e in events {
+        if let Some(input) = w.execute(t, c, m, e) {
+            assert!(done.is_none());
+            done = Some(input);
+        }
+    }
+    let (input, recovery) = done.unwrap();
+    (s.step(t.ms, input), recovery)
+}
+const TRACK: Region = Region {
+    x: 14,
+    y: 14,
+    width: 5,
+    height: 5,
+};
+#[test]
+fn reacquire_outside_crop() {
+    let (f, mut c, mut t) = camera(33, 33);
+    let (_scope, mut m, _) = mount();
+    let mut s = Session::new(Config::reference());
+    let mut w = Worker::new(Some(TRACK));
+    f.lock().scene[16][16] = 2500;
+    let start = s.step(0, Input::Guide);
+    let (guide, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &start);
+    assert!(guide.contains(&Output::GuidingStarted));
+    assert_eq!(f.lock().props["numx"], 33);
+    f.lock().scene[16][16] = 0;
+    f.lock().scene[19][16] = 2500;
+    let (lost, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &guide);
+    assert!(lost.contains(&Output::StarLost));
+    assert_eq!(f.lock().props["numx"], 5);
+    let (recovered, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &lost);
+    assert_eq!(f.lock().props["numx"], 33);
+    assert!(recovered.contains(&Output::Recovered));
+    assert_eq!(
+        recovered.last(),
+        Some(&Output::Pulse(4, Direction::West, 300))
+    );
+    let (again, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &recovered);
+    let (tracked, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &again);
+    assert!(!tracked.contains(&Output::StarLost));
+    assert_eq!(f.lock().props["numx"], 33);
+}
+#[test]
+fn suppress_second_axis() {
+    for status in [
+        json!({"Value":false}),
+        json!({"ErrorNumber":1280}),
+        json!({"ErrorNumber":1024}),
+    ] {
+        let (f, mut c, mut t) = camera(33, 33);
+        let (scope, mut m, _) = mount();
+        let mut s = Session::new(Config::reference());
+        let mut w = Worker::new(None);
+        f.lock().scene[16][16] = 2500;
+        let start = s.step(0, Input::Guide);
+        let (guide, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &start);
+        f.lock().scene[16][16] = 0;
+        f.lock().scene[17][17] = 2500;
+        let (ra, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &guide);
+        assert_eq!(ra.last(), Some(&Output::Pulse(3, Direction::West, 250)));
+        scope
+            .lock()
+            .inject("GET ispulseguiding", json!({"Value":false}));
+        scope.lock().inject("GET ispulseguiding", status.clone());
+        let (next, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &ra);
+        assert!(
+            w.execute(&mut t, &mut c, &mut m, ra.last().unwrap())
+                .is_none()
+        );
+        assert_eq!(
+            scope
+                .lock()
+                .calls
+                .iter()
+                .filter(|k| *k == "PUT pulseguide")
+                .count(),
+            1
+        );
+        if status["Value"] == false {
+            assert_eq!(next, [Output::Pulse(4, Direction::South, 200)]);
+            let (done, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &next);
+            assert!(done.contains(&Output::StepDone(Reply::Observed)));
+        } else {
+            assert_eq!(
+                next,
+                [Output::StepDone(Reply::Unknown), Output::Capture(4, 1000)]
+            );
+            assert!(s.step(t.ms, Input::Move(3, Reply::Observed)).is_empty());
+        }
+    }
+}
+#[test]
+fn reconnect_requires_pixels() {
+    let (f, mut c, mut t) = camera(6, 4);
+    let (_scope, mut m, _) = mount();
+    let mut w = Worker::new(None);
+    let mut capture = |id| {
+        w.execute(&mut t, &mut c, &mut m, &Output::Capture(id, 1000))
+            .unwrap()
+    };
+    f.lock()
+        .inject("GET imageready", json!({"ErrorNumber":1031}));
+    f.lock().calls.clear();
+    assert!(matches!(
+        capture(1),
+        (
+            Input::FailedCapture(1, Fault::Reconnected),
+            Recovery::Pending
+        )
+    ));
+    assert_eq!(
+        f.lock()
+            .calls
+            .iter()
+            .filter(|k| *k == "PUT connected")
+            .count(),
+        2
+    );
+    f.lock()
+        .inject("GET imageready", json!({"ErrorNumber":1280}));
+    assert!(matches!(
+        capture(2),
+        (
+            Input::FailedCapture(2, Fault::Transient),
+            Recovery::Failed(Error::Driver(1280))
+        )
+    ));
+    assert!(matches!(
+        capture(3),
+        (Input::Image(3, _), Recovery::Verified)
+    ));
+    assert!(matches!(capture(4), (Input::Image(4, _), Recovery::None)));
+    for id in 5..=7 {
+        f.lock()
+            .inject("GET imageready", json!({"ErrorNumber":1280}));
+        let (_, event) = capture(id);
+        assert_eq!(
+            event,
+            if id == 7 {
+                Recovery::Pending
+            } else {
+                Recovery::None
+            }
+        );
+    }
+    f.lock()
+        .inject("GET imageready", json!({"ErrorNumber":1031}));
+    f.lock().inject("GET connected", json!({"status":503}));
+    assert!(matches!(
+        capture(8),
+        (
+            Input::FailedCapture(8, Fault::Fatal),
+            Recovery::Failed(Error::Http(503))
+        )
+    ));
+}
+#[test]
+fn invalid_region_stops_without_retry() {
+    let (f, mut c, mut t) = camera(6, 4);
+    let (_scope, mut m, _) = mount();
+    let mut w = Worker::new(None);
+    f.lock().inject("GET numx", json!({"Value":1}));
+    let request = Output::Capture(1, 1000);
+    assert!(matches!(
+        w.execute(&mut t, &mut c, &mut m, &request),
+        Some((Input::FailedCapture(1, Fault::Fatal), Recovery::None))
+    ));
+    assert!(w.execute(&mut t, &mut c, &mut m, &request).is_none());
+    assert!(!f.lock().calls.contains(&"PUT startexposure".to_string()));
+}
+#[test]
+fn standalone_camera_after_mount_failure() {
+    let (f, mut c, mut t) = camera(6, 4);
+    let scope = Fake::new("telescope", 1, 1);
+    let mut m = AlpacaMount::new(scope.addr, 2, 17);
+    let mut s = Session::new(Config::reference());
+    let mut w = Worker::new(None);
+    for (fault, report, terminal) in [
+        (Some(1031), Recovery::Pending, Output::CameraFailed),
+        (
+            Some(1280),
+            Recovery::Failed(Error::Driver(1280)),
+            Output::CameraFailed,
+        ),
+        (None, Recovery::Verified, Output::SingleFrameComplete),
+        (None, Recovery::None, Output::SingleFrameComplete),
+    ] {
+        if let Some(code) = fault {
+            f.lock()
+                .inject("GET imageready", json!({"ErrorNumber":code}));
+        }
+        let request = s.step(t.ms, Input::Single);
+        let (events, event) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &request);
+        assert_eq!(event, report);
+        assert_eq!(events, [terminal, Output::LoopStopped]);
+        scope
+            .lock()
+            .inject("PUT connected", json!({"ErrorNumber":1031}));
+        assert_eq!(m.connect(&mut t, true), Err(Error::Offline));
+    }
+}
+#[test]
+fn retry_budget_restarts_after_first_verified_frame() {
+    let (f, mut c, mut t) = camera(33, 33);
+    let (_scope, mut m, _) = mount();
+    let mut s = Session::new(Config::reference());
+    let mut w = Worker::new(None);
+    f.lock().scene[16][16] = 2500;
+    let mut requests = s.step(0, Input::Guide);
+    for expected in [
+        Recovery::None,
+        Recovery::None,
+        Recovery::None,
+        Recovery::Pending,
+        Recovery::Verified,
+        Recovery::None,
+    ] {
+        let id = match requests.last() {
+            Some(Output::Capture(id, 1000)) => *id,
+            other => panic!("missing exposure {other:?}"),
+        };
+        if matches!(id, 2..=4 | 6) {
+            f.lock()
+                .inject("GET imageready", json!({"ErrorNumber":1280}));
+        }
+        let (events, event) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &requests);
+        assert_eq!(event, expected, "capture {id}");
+        assert!(
+            events.contains(&Output::Capture(id + 1, 1000)),
+            "capture {id} produced {events:?}"
+        );
+        requests = events;
+    }
+}
+#[test]
+fn missing_start_acknowledgement_aborts_once() {
+    let (f, mut c, mut t) = camera(6, 4);
+    f.lock()
+        .inject("PUT startexposure", json!({"ClientTransactionID":1}));
+    assert_eq!(c.capture(&mut t, 1000, None), Err(Error::Stale));
+    let state = f.lock();
+    assert!(
+        state
+            .calls
+            .ends_with(&["PUT startexposure".into(), "PUT abortexposure".into()])
+    );
+    assert_eq!(
+        state
+            .calls
+            .iter()
+            .filter(|op| *op == "PUT startexposure")
+            .count(),
+        1
+    );
+    assert_eq!(t.ms, 0);
+}

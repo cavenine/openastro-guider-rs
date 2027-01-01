@@ -1,0 +1,19 @@
+# Phase 7 independent exit review
+
+December 31, 2026 · Rust base `31cdd37` plus working tree · SHA-256 prefixes [worker](../crates/guider-session/src/equipment.rs) `e856d8455090`, [device tests](../crates/guider-alpaca/tests/device.rs) `13714e1c812e`.
+
+**Pass for stateful simulation.** The [design exit](../docs/design.md) and [equipment checklist](../STATUS.md#phase-7-equipment-and-alpaca) are satisfied within the [loopback scope](fixtures/alpaca/README.md). I accept the stricter region and pulse failure policies below. The evidence supports closing the two recovery items.
+
+## Checks and independent controls
+
+From the Rust root, `cargo test --locked -p guider-alpaca -p guider-session` passed two adapter unit tests, 21 device tests and 18 session tests. `python3 scripts/check.py` passed, including the expected GA-001 timeout. Compare exact events, calls, zero-based pixel coordinates, integer ADU and supplied monotonic milliseconds from zero. No random seed. For the negative controls below change one expression at a time in a disposable copy and run `cargo test --locked -p guider-alpaca --test device TEST_NAME`.
+
+- **ALPACA-001.** Against the [camera probes](alpaca-camera.md), each of four failed restore writes halts before exposure, and a subsequent crop rewrites every field. Acknowledged but ignored settings fail readback. Ragged and stale dimensions fail separately. This forgoes the fork's full-image fallback after a failed write because placement is uncertain. An old transaction and a ready signal while still exposing are rejected, including the delayed readiness case across reconnect.
+- **ALPACA-002.** Against the [gear probes](alpaca-gear.md), connection requires readback. Moving logical position from 44° to 134° leaves the 359° mechanical sample unchanged. The next mechanical sample is 1°. Unsupported and transient errors take separate paths. A W100 status at 2100 ms can establish idle, while 2101 ms returns unknown even for a late idle reply. This conservative deadline and the failed-read rule avoid releasing Dec without a timely observation. Neither establishes displacement.
+- **ALPACA-003, star loss.** In `reacquire_outside_crop`, move 2500 ADU from (16,16) to (19,16) outside the 5×5 crop at (14,14). The 33×33 frame recovers the star. Leave the scene unchanged through W300. Enabling the crop on `Output::Recovered` alongside `GuidingStarted` produced an unexpected second `StarLost` on the following exposure. The corrected worker stays full-frame and tracks it.
+- **ALPACA-003, pulse.** In `suppress_second_axis`, a one-pixel shift on both axes gives W250 then S200 at the reference rates. Treating `Err(_)` like `Ok(false)` in the post-send busy match released S200 on driver error 1280. The reviewed version returns `StepDone(Unknown)` then capture 4 for 1280 and 1024. Neither a duplicate command nor a late success releases Dec.
+- **ALPACA-003, reconnect.** In `reconnect_requires_pixels`, after 1031 with connected still true, replacing disconnect then connect with connect alone yielded zero connection writes instead of two. The corrected worker reports pending, a failed first frame on 1280, then verified once on good pixels. Three more 1280 errors trigger reconnect. HTTP 503 on recovery is fatal. This probe drives worker requests directly. Separate session tests cover failed mount connections between single exposures, repeated guiding retries through a good frame and the next transient failure. A stale start acknowledgement triggers abort without replaying the start.
+
+## Limits
+
+Exclusive serialized access, cooperative cancellation, known bin-1 monochrome geometry and truthful driver state are assumed. [Mislabeled old pixels](alpaca-camera-review.md#limits) remain indistinguishable. No hardware, physical timing, daemon events, client compatibility, background retry lifecycle or full fork parity was tested. This review did not measure coverage.
