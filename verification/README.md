@@ -29,7 +29,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 4 exit | Passed · 2026-12-31 | [32 star tests](fixtures/stars/README.md), workspace, seven negative controls and both coverage gates passed locally. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510) passed workspace, reference and negative controls on `7806541`. |
 | Phase 5 · CAL-001 | Passed locally · 2026-12-31 | [Reviewed transforms](cal-transform.md) and [signed demands](../crates/guider-calibration/tests/axes.rs) including #348. |
 | Phase 5 · CAL-002 | Passed locally · 2026-12-31 | [Fit tests](../crates/guider-calibration/tests/fit.rs) cover both engagements, drift, slack and unreliable histories. |
-| Phase 5 · CAL-003 | Claimed · Codex · 2026-12-31 | Replay two-axis calibration and failure handling in guider-calibration. |
+| Phase 5 · CAL-003 | Passed locally · 2026-12-31 | [Six reference sequences](fixtures/calibration/runs.txt) and [interruption probes](cal-run.md) in [run.rs](../crates/guider-calibration/tests/run.rs). |
+| Phase 5 · CAL-004 | Claimed · Codex · 2026-12-31 | Verify the separate Dec backlash trial and late stall in guider-calibration. |
 
 ## Future investigation
 

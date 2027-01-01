@@ -138,9 +138,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 **In progress** — Translate camera motion into the correct mount directions and pulse lengths.
 
-- [ ] **Measure both axes.**
-  - [ ] Check rates, angles and direction under drift, backlash and failed pulses.
-  - [ ] Test mirrored views, different declinations and non-square measured axes.
+- [x] **Measure both axes.**
+  - [x] Check [rates, angles](verification/cal-run.md) and direction under drift, backlash and failed pulses.
+  - [x] Test [mirrored views](verification/cal-transform.md), different declinations and non-square measured axes.
 - [ ] **Keep calibration valid as the telescope moves.**
   - [ ] Exercise meridian flips, real rotation and coordinate-only rotator synchronization.
   - [ ] Verify calibration reuse, invalidation and failure recovery against reviewed cases.
