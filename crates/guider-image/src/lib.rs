@@ -7,6 +7,7 @@ pub enum ImageError {
     Region,
     DarkSize,
     Bin,
+    Aggression,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,3 +194,4 @@ impl Frame {
         median(&mut samples[..n])
     }
 }
+mod defects;

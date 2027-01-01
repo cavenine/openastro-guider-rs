@@ -61,7 +61,7 @@ fn invalid_geometry_is_rejected_before_indexing() {
     for (w, h, pixels) in [
         (0, 1, vec![]),
         (1, 0, vec![]),
-        (usize::MAX, 2, vec![]),
+        (usize::MAX, 2, vec![1]),
         (2, 2, vec![1; 3]),
         (1, 1, vec![1; 2]),
     ] {
@@ -177,4 +177,148 @@ fn narrow_filters_and_mask_footprints() {
     }
     let f = Frame::new(5, 2, vec![0, 0, 0, 0, 999, 0, 999, 0, 0, 999], 999).unwrap();
     assert_eq!(f.bin(2).unwrap().saturated(), [true, false]);
+}
+
+#[test]
+fn historical_baselines_and_ordered_repairs() {
+    let (inputs, expected) = cases();
+    for name in ["aspen", "palomar", "field", "tied"] {
+        let source = sample(&inputs[name]);
+        let baseline = source.defect_baseline();
+        compare(name, "baseline", &baseline, &expected);
+        // C++ compares by residual only. Reconstruct the missing coordinates
+        // independently so changes to this historical failure remain visible.
+        let mut first = std::collections::BTreeMap::new();
+        for (i, (&raw, &local)) in source.pixels().iter().zip(baseline.pixels()).enumerate() {
+            if raw > local {
+                first.entry(raw - local).or_insert(i);
+            }
+        }
+        let indexes: Vec<usize> =
+            serde_json::from_value(expected[name]["positive_set"].clone()).unwrap();
+        assert_eq!(first.into_values().collect::<Vec<_>>(), indexes);
+    }
+    for name in ["repair", "palomar"] {
+        let source = sample(&inputs[name]);
+        let defects: Vec<(usize, usize)> =
+            serde_json::from_value(inputs[name]["defects"].clone()).unwrap();
+        let (result, pedestal) = source.calibrate(Some(&source), Some(&defects)).unwrap();
+        assert_eq!(pedestal, 0);
+        compare(name, "repaired", &result, &expected);
+        assert_eq!(result.saturated(), source.saturated());
+    }
+}
+
+#[test]
+fn tied_residuals_and_independent_aggression() {
+    let (inputs, _) = cases();
+    let dark = sample(&inputs["tied"]);
+    assert_eq!(dark.defect_map(50, 50).unwrap(), [(0, 0), (15, 1)]);
+    assert!(dark.defect_map(100, 0).unwrap().is_empty());
+    assert_eq!(dark.defect_map(101, 50), Err(ImageError::Aggression));
+    assert_eq!(dark.defect_map(50, 101), Err(ImageError::Aggression));
+
+    let mut p = vec![100; 49];
+    for (index, v) in [
+        (5, 0),
+        (6, 0),
+        (7, 180),
+        (8, 180),
+        (9, 130),
+        (10, 30),
+        (11, 101),
+    ] {
+        p[index] = v;
+    }
+    let mixed = Frame::new(7, 7, p, 0).unwrap();
+    let cold = [(3, 1), (5, 0), (6, 0)];
+    let hot = [(2, 1), (0, 1), (1, 1)];
+    assert_eq!(mixed.defect_map(100, 0).unwrap(), cold);
+    assert_eq!(mixed.defect_map(0, 100).unwrap(), hot);
+    assert_eq!(mixed.defect_map(100, 100).unwrap(), [cold, hot].concat());
+    // Sample SD of [0,0,3] is sqrt(3). At 40%, floor(s*2^0.6)=2.
+    let small = Frame::new(3, 1, vec![0, 0, 3], 0).unwrap();
+    assert_eq!(small.defect_map(0, 40).unwrap(), [(2, 0)]);
+    assert!(small.defect_map(0, 29).unwrap().is_empty());
+}
+
+#[test]
+fn calibration_precedence_and_boundaries() {
+    let one = Frame::new(1, 1, vec![65535], 65535).unwrap();
+    assert_eq!(one.defect_baseline(), one);
+    assert!(one.defect_map(50, 50).unwrap().is_empty());
+    assert_eq!(one.calibrate(None, Some(&[(0, 0)])).unwrap().0, one);
+    let narrow = Frame::new(2, 1, vec![1, 20], 0).unwrap();
+    assert_eq!(narrow.calibrate(None, None).unwrap().0, narrow);
+    assert_eq!(
+        narrow.calibrate(Some(&narrow), None).unwrap().0.pixels(),
+        [0, 0]
+    );
+    assert_eq!(
+        narrow.calibrate(Some(&narrow), Some(&[])).unwrap().0,
+        narrow
+    );
+    assert_eq!(
+        narrow
+            .calibrate(None, Some(&[(2, 0), (0, 1), (0, 0)]))
+            .unwrap()
+            .0
+            .pixels(),
+        [20, 20]
+    );
+}
+
+#[test]
+fn selection_boundaries_and_extreme_counts() {
+    // SD=sqrt(3), so a=35 gives floor(s*2^0.9)=3, inclusive.
+    let dark = Frame::new(3, 1, vec![0, 0, 3], 0).unwrap();
+    assert_eq!(dark.defect_map(0, 35).unwrap(), [(2, 0)]);
+    // SD=approx 9.85. A residual of one equals the strict candidate floor.
+    let limit = Frame::new(4, 1, vec![0, 0, 1, 20], 0).unwrap();
+    assert_eq!(limit.defect_map(100, 100).unwrap(), [(3, 0)]);
+    for v in [0, 255, 256, 65535] {
+        let flat = Frame::new(33, 33, vec![v; 33 * 33], 0).unwrap();
+        assert_eq!(flat.defect_baseline(), flat);
+        assert!(flat.defect_map(100, 100).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn dark_selection_matches_two_pass_calculation() {
+    let (inputs, expected) = cases();
+    for name in ["aspen", "field", "palomar"] {
+        let source = sample(&inputs[name]);
+        let n = source.pixels().len() as f64;
+        let mean = source.pixels().iter().map(|&x| f64::from(x)).sum::<f64>() / n;
+        let sd = (source
+            .pixels()
+            .iter()
+            .map(|&x| (f64::from(x) - mean).powi(2))
+            .sum::<f64>()
+            / (n - 1.))
+            .sqrt();
+        let baseline: Vec<u16> =
+            serde_json::from_value(expected[name]["baseline"].clone()).unwrap();
+        for (cold, hot) in [(0, 100), (50, 50), (70, 30), (100, 0)] {
+            let mut want = Vec::new();
+            for (i, (&v, &local)) in source.pixels().iter().zip(&baseline).enumerate() {
+                let d = i32::from(v) - i32::from(local);
+                let a = if d < 0 { cold } else { hot };
+                let sigma = 2.0_f64.powf(3. - 6. * f64::from(a) / 100.);
+                if d.abs() > (sd / 8.) as i32 && d.abs() >= (sd * sigma) as i32 {
+                    want.push((d > 0, d.abs(), i));
+                }
+            }
+            want.sort();
+            let coords: Vec<_> = want
+                .iter()
+                .map(|&(_, _, i)| (i % source.width(), i / source.width()))
+                .collect();
+            assert_eq!(
+                source.defect_map(cold, hot).unwrap(),
+                coords,
+                "{name} at {cold}/{hot}"
+            );
+        }
+    }
 }

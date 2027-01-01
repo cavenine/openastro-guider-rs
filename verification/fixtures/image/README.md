@@ -25,3 +25,24 @@ Run `python3 scripts/image_reference.py` with a C++17 compiler and the sibling c
 [Observations](observed.json) are flattened row-major. Mean is QuickLRecon, median is Median3, baseline is the radius-15 filtered dark on frames at least 16 pixels wide, and positive_set isolates the historical magnitude comparator before thresholding. Bin keys cover exact divisibility. The unsafe C++ remainder loops are excluded. Pedestal and corrected are paired. Repaired uses the supplied map order.
 
 The reference covers the isolated operations. It excludes acquisition ordering, physical calibration quality, FITS parsing in the engine and star selection. See the [independent review](spec-review.md) for the three historical defects.
+
+## Rust comparison
+
+Run the following from the repository root. The [corpus tests](../../../crates/guider-image/tests/corpus.rs) need no camera, Internet connection or sibling checkout.
+
+```sh
+cargo test --locked -p guider-image --test corpus
+python3 scripts/check.py
+python3 scripts/check_negative.py
+python3 scripts/coverage.py
+python3 scripts/coverage.py --branches
+cargo mutants --file 'crates/guider-image/src/*.rs' -F 'replace (> with >=|< with <=|>= with >|>= with ==|>= with <) in' -o target/image-mutations
+```
+
+- **IMG-001** covers geometry, region bounds, upper medians, single-clamp subtraction and the inclusive raw saturation mask. A deliberate change to pedestal-case pixel (1,0) from 30 to 31 ADU failed at that coordinate and passed after restoration. For star-7, two raw threshold crossings survive even though all calibrated samples fall below 60000 ADU.
+- **IMG-002** compares all ten forward means and centered medians, twelve bin arrays and additional ramps with non-divisible dimensions. For star-8 the top-left complete tile in a 3×3 ramp of 1…9 is the only output at factor two. Its mean is 3 ADU. A bin inherits saturation from any contributing pixel. Spatial filtering keeps flags at sensor locations. See [pixel review](pixels-review.md).
+- **IMG-003** compares all four reference baselines and the two ordered repair arrays. The [historical diagnostics](corpus-review.md) count distinct positive residuals before thresholding. Rust separately tests all qualifying coordinates, with cold pixels first, increasing residual magnitude within each group and row-major tie breaks. Both equal +80 ADU residuals pass in star-6. A separate two-pass calculation checks selection against the historical baselines at four settings on three samples. A map supersedes dark subtraction. A single pixel has no neighbors and remains unchanged.
+
+All 11 local tests passed. The targeted mutation command reported 14 caught and one equivalent survivor. Changing `v > local` to `v >= local` in [defect selection](../../../crates/guider-image/src/defects.rs) changes only the sign classification of a zero residual. The strict candidate floor rejects zero before either hot or cold threshold can matter. The command therefore returns a nonzero status. Other mutations are unmeasured.
+
+Frame coordinates are local. The caller must match light and dark sensor origins and translate any defect map after cropping. Raw flags do not decide whether a star is usable. Phase 4 must test that decision with star apertures and camera thresholds. Per-camera tuning, live capture order and on-sky performance remain open.
