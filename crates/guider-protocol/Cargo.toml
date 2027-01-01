@@ -4,3 +4,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 description = "PHD2 compatibility and native API"
+
+[dependencies]
+serde_json = "1"

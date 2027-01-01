@@ -108,3 +108,9 @@ if __name__ == "__main__":
 
         check(work, "fixtures/alpaca/rows.json", ["device", "sensor_coordinates"],
               "ALPACA-001 row mismatch", change_pixel)
+
+        def change_state(data):
+            data[0][1]["result"] = "Guiding"
+
+        check(work, "fixtures/rpc/idle.json", ["rpc", "idle_contract"],
+              "RPC-001 exchange 1", change_state)

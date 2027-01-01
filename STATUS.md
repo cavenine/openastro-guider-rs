@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 7 complete · Phase 8 next**
+**Updated December 31, 2026 · Phase 8 in progress**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon still lacks a working client interface. No physical equipment has been tested.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon accepts read-only PHD2 requests on loopback. ARA profile and equipment setup are still missing. No physical equipment has been tested.
 
-**Next up** — Define the PHD2 JSON-RPC conversations needed by existing clients, then exercise the daemon with ARA and disconnected clients.
+**Next up** — Verify that disconnected and slow clients leave active guiding unchanged.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -175,7 +175,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 8. Daemon and client compatibility
 
-**Planned · Alpha target** — Trial the Rust daemon as a replacement in a test environment.
+**In progress · Alpha target** — Trial the Rust daemon as a replacement in a test environment.
 
 - [ ] **Keep existing clients working.**
   - [ ] Run ARA and AlpacaBridge integration scenarios without changing either client or bridge.

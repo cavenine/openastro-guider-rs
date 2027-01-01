@@ -1,0 +1,9 @@
+# RPC-001 · Read-only daemon
+
+[Reference contract and pins](../../rpc-spec.md) · [ARA transport verification](../ara/README.md)
+
+Run `cargo test --locked -p guider-protocol -p guider-daemon` from the repository root. The original placeholder failed the startup assertion before announcing a port. The [process tests](../../../crates/guider-daemon/tests/startup.rs) bind ephemeral IPv4 loopback ports and check the actual binary. The [wire cases](idle.json) compare JSON values exactly with 1000 ms configured exposure, no hardware and no selected profile. The expected values are independent of the implementation. The version test injects 12345 ms since epoch. Change Stopped to Guiding with `python3 scripts/check_negative.py` to require a mismatch on exchange 1 and successful recovery.
+
+The listener accepts 32 concurrent sockets and closes excess connections. Each owns a 1024-byte input buffer. After reporting an oversized line it discards through LF, preserving subsequent requests. It accepts LF or CRLF and emits CRLF. Notifications produce no replies after envelope validation. Read-only RPCs support pipelining. The maximum batch is 100. Invalid JSON gets a generic parse error without echoing input. Duplicate JSON keys follow serde_json's last-value rule, including a non-string method after a string. The fork keeps the last string method in that case.
+
+The compatibility identifier stays `openastro-guider` for ARA routing. The Rust package reports its own version and `rs` subversion. Instance 1 defaults to port 4400. Listening is restricted to loopback. The host label uses HOSTNAME with localhost fallback. Unimplemented methods return method-not-found. Treat this as a development endpoint. Profile mutation, public ARA Connect, network deployment, service packaging and full API parity remain open.

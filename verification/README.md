@@ -43,7 +43,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 7 · ALPACA-002 | Passed locally · 2026-12-31 | [Pulse deadlines, failed observations and rotator coordinates](fixtures/alpaca/README.md#alpaca-002). |
 | Phase 7 · ALPACA-003 | Passed locally · 2026-12-31 | [Session worker](fixtures/alpaca/README.md#alpaca-003) exercised full-frame recovery, standalone camera operation, reconnect and uncertain RA pulses. |
 | Phase 7 exit | Passed locally · 2026-12-31 | [Independent approval](phase7-review.md), workspace checks, 41 optimized equipment and session tests, ten negative controls and both coverage gates passed. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421) verified workspace, reference and mismatch recovery on `4c30845`. |
-| Phase 8 · RPC-001 | Ready | Pin the [daemon and client contract](../STATUS.md#phase-8-daemon-and-client-compatibility) from the fork and ARA. Verify startup, initial event order, a read-only JSON-RPC exchange and disconnect against a no-client control. Keep [equipment lifecycle cases](alpaca-gear.md) in the integration inventory. |
+| Phase 8 · RPC-001 | Passed locally · 2026-12-31 | [Idle wire contract](fixtures/rpc/README.md) and [unchanged ARA transport](fixtures/ara/README.md) verified startup, string IDs and disconnection. |
+| Phase 8 · RPC-002 | Ready | Compare active guiding under slow, dropped and reconnecting clients to an identical no-client control. |
 
 ## Future investigation
 

@@ -1,1 +1,111 @@
-//! PHD2 compatibility and native API.
+//! PHD2 event server wire format. The caller owns timestamps and session state.
+use serde_json::{Value, json};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const FORK: &str = "openastro-guider";
+pub const MAX_LINE: usize = 1024;
+
+#[derive(Clone, Copy)]
+pub struct Snapshot {
+    pub exposure_ms: u32,
+}
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self { exposure_ms: 1000 }
+    }
+}
+
+fn error(id: &Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc":"2.0","error":{"code":code,"message":message},"id":id})
+}
+
+pub fn oversized() -> Value {
+    error(&Value::Null, -32603, "too big")
+}
+
+pub fn event(name: &str, host: &str, ms: u64) -> Value {
+    json!({"Event":name,"Host":host,"Inst":1,"Timestamp":ms as f64/1000.})
+}
+
+impl Snapshot {
+    pub fn catch_up(&self, host: &str, ms: u64) -> Vec<Value> {
+        let mut version = event("Version", host, ms);
+        version["PHDVersion"] = VERSION.into();
+        version["PHDSubver"] = "rs".into();
+        version["OverlapSupport"] = true.into();
+        version["MsgVersion"] = 1.into();
+        version["Fork"] = FORK.into();
+        let mut state = event("AppState", host, ms);
+        state["State"] = "Stopped".into();
+        vec![version, state]
+    }
+    /// One complete line without terminator. None means notification only.
+    pub fn respond(&self, line: &[u8]) -> Option<Value> {
+        let invalid = |message| Some(error(&Value::Null, -32600, message));
+        match serde_json::from_slice::<Value>(line) {
+            Ok(Value::Array(batch)) => {
+                if batch.is_empty() {
+                    return invalid("invalid request - empty batch");
+                }
+                if batch.len() > 100 {
+                    return invalid("batch request exceeds 100 calls");
+                }
+                let replies: Vec<_> = batch.iter().filter_map(|r| self.call(r)).collect();
+                (!replies.is_empty()).then_some(Value::Array(replies))
+            }
+            Ok(obj @ Value::Object(_)) => self.call(&obj),
+            _ => Some(error(&Value::Null, -32700, "invalid JSON request")),
+        }
+    }
+    fn call(&self, req: &Value) -> Option<Value> {
+        let id = &req["id"];
+        if !req.is_object() {
+            return Some(error(
+                id,
+                -32600,
+                "invalid request - request must be an object",
+            ));
+        }
+        let Some(method) = req["method"].as_str() else {
+            return Some(error(id, -32600, "invalid request - missing method"));
+        };
+        if let Some(params) = req.get("params")
+            && !matches!(params, Value::Array(_) | Value::Object(_))
+        {
+            return Some(error(
+                id,
+                -32602,
+                "invalid params - params must be an array or object",
+            ));
+        }
+        // A read-only notification has no side effects and no response.
+        req.get("id")?;
+        let result = match method {
+            "get_version" => {
+                json!({"version":format!("{VERSION}-rs"),"phd_version":VERSION,"phd_subver":"rs","msg_version":1,"overlap_support":true,"fork":FORK})
+            }
+            "get_app_state" => json!("Stopped"),
+            "get_exposure" => self.exposure_ms.into(),
+            "get_paused" | "get_calibrated" | "get_settling" => false.into(),
+            "get_lock_position" => Value::Null,
+            "get_current_equipment" => json!({}),
+            "get_connected" => {
+                let params = &req["params"];
+                if let Some(device) = params.get("device").or_else(|| params.get(0))
+                    && !["all", "camera", "mount", "rotator"]
+                        .iter()
+                        .any(|v| v.eq_ignore_ascii_case(device.as_str().unwrap_or_default()))
+                {
+                    return Some(error(
+                        id,
+                        -32602,
+                        r#"device must be "all", "camera", "mount" or "rotator""#,
+                    ));
+                }
+                false.into()
+            }
+            _ => return Some(error(id, -32601, "method not found")),
+        };
+        Some(json!({"jsonrpc":"2.0","result":result,"id":id}))
+    }
+}
