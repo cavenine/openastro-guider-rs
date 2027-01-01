@@ -52,6 +52,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · RPC-003 | Reviewed · 2026-12-31 | [Public ARA Connect](ara-connect-spec.md) with independent readbacks of the volatile simulator settings. |
 | Phase 8 · PACKAGE-001 | Passed locally · 2026-12-31 | [Service trial](fixtures/package/README.md) checked native amd64, emulated arm64 and pinned C++ rollback. |
 | Phase 8 · MIGRATE-001 | Passed locally · Codex · 2026-12-31 | [Offline synthetic trial](fixtures/migration/README.md) verified selection, independent copies, conversions and four rejection cases. Rust import remains open. |
+| Phase 8 exit | Reviewed · Codex exit8 · 2026-12-31 | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) passed on dfb82b4. [Independent review](phase8-review.md) verified ARA and disconnect behavior. Alpha gaps remain in the [replacement checklist](../STATUS.md#phase-8-daemon-and-client-compatibility). |
+| Phase 9 · SIM-001 | Ready | Specify independent field motion, simulated timing and disturbance inputs. Derive and independently review recovery, motion and latency targets before comparing either engine. |
 
 ## Future investigation
 

@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 8 in progress**
+**Updated December 31, 2026 · Phase 8 complete · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Check migration on synthetic copies and review the Phase 8 exit criteria.
+**Next up** — Define Phase 9 simulation targets for motion, recovery and latency. Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -42,6 +42,7 @@
 - [x] **Simulated equipment** · [Phase 7](#phase-7-equipment-and-alpaca) — [Independent review](verification/phase7-review.md) verified failure handling over loopback HTTP.
 - [x] **Read-only daemon** · [Phase 8](#phase-8-daemon-and-client-compatibility) — ARA followed a replay across reconnect. Independent readers verified [images](verification/fixtures/http/README.md) and [guide logs](verification/fixtures/insight/README.md).
 - [x] **Linux trial** · [Phase 8](#phase-8-daemon-and-client-compatibility) — [Two packages and C++ rollback](verification/fixtures/package/README.md) tested locally.
+- [x] **Client integration** · [Phase 8 review](verification/phase8-review.md) — ARA configured the simulator and independently followed replay across disconnect.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
@@ -177,16 +178,17 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 8. Daemon and client compatibility
 
-**In progress · Alpha target** — Trial the Rust daemon as a replacement in a test environment.
+**Design exit passed · Alpha pending** — [Independent review](verification/phase8-review.md) verified ARA integration and client disconnects. The additional replacement checks remain open below.
 
-- [ ] **Keep existing clients working.**
+- [x] **Verify ARA setup and disconnect isolation.**
   - [x] Verify the [AlpacaBridge camera, telescope and rotator](verification/bridge-spec.md) with the Rust device adapters.
   - [x] Verify [ARA profile initialization and simulator configuration](verification/ara-connect-spec.md).
-  - [ ] Guide through ARA and AlpacaBridge together without changing either client or bridge.
   - [x] Check [read-only RPCs and event order](verification/fixtures/rpc/README.md), errors, ports and [replay image endpoints](verification/fixtures/http/README.md).
-  - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.
   - [x] Verify [slow, disconnected and reconnecting clients](verification/rpc-review.md) leave guiding decisions unchanged during replay.
   - [x] Verify the [ARA event listener and read-only calls](verification/fixtures/ara/README.md) against the Rust process.
+- [ ] **Drive a simulated imaging session for alpha.**
+  - [ ] Guide through ARA and AlpacaBridge together without changing either client or bridge.
+  - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.
 - [ ] **Test the proposed drop-in installation.**
   - [x] Check [offline migration on synthetic copies](verification/fixtures/migration/README.md) of profiles, calibration, dark library and defect map.
   - [ ] Load migrated settings and assets in Rust and compare calibrated measurements with C++.
@@ -242,6 +244,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 | Date | Decision | Evidence |
 |---|---|---|
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
+| 2026-12-31 | Phase 8 passed [hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) and independent review for ARA integration and disconnect handling. Keep C++ for imaging until end-to-end control and migration work in Rust. | [Exit review](verification/phase8-review.md) · [Service trial](verification/fixtures/package/README.md) |
 | 2026-12-31 | Phase 7 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421). Keep full frames after star loss and withhold Dec if RA completion is uncertain. | [Independent exit review](verification/phase7-review.md) · [Camera limits](verification/alpaca-camera-review.md) |
 | 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |

@@ -32,7 +32,7 @@ Run `cargo test --locked -p guider-session -p guider-recording` for [headless se
 
 Run `cargo test --locked -p guider-alpaca` for [camera, mount, rotator and recovery tests](verification/fixtures/alpaca/README.md). These use a stateful HTTP simulator on loopback.
 
-Run `cargo run --locked -p guider-daemon -- --port 0` for the [read-only loopback endpoint](verification/fixtures/rpc/README.md). The [ARA transport probe](verification/fixtures/ara/README.md) and [active replay](verification/rpc-review.md) run without hardware. Full client setup is still in development.
+Run `cargo run --locked -p guider-daemon -- --port 0` for the [read-only loopback endpoint](verification/fixtures/rpc/README.md). The [ARA transport probe](verification/fixtures/ara/README.md) and [active replay](verification/rpc-review.md) run without hardware. Use `--simulator --port 0` for [ARA setup](verification/ara-connect-spec.md) with one temporary profile. This mode is separate from replay. [Linux trial packages](verification/fixtures/package/README.md) start idle. Keep C++ for imaging.
 
 ## Continuous integration
 
