@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <chrono>
+#include "shadow.h"
+#include <string_view>
 #include <iomanip>
 #include <iostream>
 
@@ -29,8 +31,11 @@ static int signed_ms(guide_move_plan::Dir dir, int ms) {
     return dir == Dir::West || dir == Dir::South ? ms : -ms;
 }
 
-int main(int argc, char**) {
-    const bool simulation = argc == 2;
+int main(int argc, char** argv) {
+    const std::string_view mode = argc == 2 ? argv[1] : "";
+    const bool simulation = mode == "--simulation";
+    const bool shadow = mode == "--shadow";
+    Tap tap;
     using Clock = std::chrono::steady_clock;
     using namespace guide_move_plan;
     using namespace calibration_transform;
@@ -60,17 +65,28 @@ int main(int argc, char**) {
             std::cout << k << " 0 0 0 0 0 " << ns << std::endl;
             continue;
         }
-        if (time == 9000)
-            return star.found || !(std::cin >> std::ws).eof() ? 3 : 0;
+        if (time == 9000) {
+            if (star.found || !(std::cin >> std::ws).eof())
+                return 3;
+            if (shadow) {
+                tap.offer({6, time, pixels, false, 0, 0, 0, 0});
+                export_shadow(tap);
+            }
+            return 0;
+        }
         if (star.result != star_find::Result::Ok)
             return 4;
         auto offset = CameraToMount(star.x - 16, star.y - 16, 0, YAngleError(0, std::acos(-1.) / 2)).mount;
         auto plan = PlanOffset(ra.result(offset.x), dec.result(offset.y), 0.004, 0.005);
         auto x = PlanAxis(plan.raDir, plan.raMs, ALGO_RESULT, policy, ra_limits, dec_limits);
         auto y = PlanAxis(plan.decDir, plan.decMs, ALGO_RESULT, policy, ra_limits, dec_limits);
-        if (simulation) {
+        if (simulation || shadow) {
             int west = k ? signed_ms(plan.raDir, x.ms) : 0;
             int south = k ? signed_ms(plan.decDir, y.ms) : 0;
+            if (shadow) {
+                tap.offer({unsigned(k+1), time, pixels, true, star.x, star.y, west, south});
+                continue;
+            }
             auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
             std::cout << k << " 1 " << star.x - 16 << ' ' << star.y - 16 << ' '
                       << west << ' ' << south << ' ' << ns << std::endl;

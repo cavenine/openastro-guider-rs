@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 9 complete · Alpha pending**
+**Updated December 31, 2026 · Phase 10 in progress · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Build a Phase 10 observer that can compare decisions without issuing commands or delaying C++. Verify isolation on synthetic traffic first. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Verify the passive Rust observer against isolated C++ captures. Field data remains outstanding. Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -210,9 +210,10 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 10. Shadow deployment
 
-**Planned** — Observe real sessions with the existing C++ daemon controlling the mount.
+**In progress** — The [isolated C++ capture](verification/fixtures/shadow/README.md) pairs synthetic pixels with decisions. Real-session verification remains open.
 
 - [ ] **Isolate the Rust observer.**
+  - [x] Verify the [bounded capture queue](verification/fixtures/shadow/pressure.cpp) with a stalled reader and concurrent delivery.
   - [ ] Verify it cannot issue physical commands or delay the active guider.
   - [ ] Feed both engines the same observations and command timeline.
 - [ ] **Explain field differences.**
