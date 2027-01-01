@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 8 complete · Alpha pending**
+**Updated December 31, 2026 · Phase 9 in progress · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Define Phase 9 simulation targets for motion, recovery and latency. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Compare the independently evolving C++ and Rust loops against the [reviewed limits](verification/sim-spec-review.md). Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -197,13 +197,13 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 9. Closed-loop simulation
 
-**Planned** — Measure how each correction changes the next camera frame.
+**In progress** — Measure how each correction changes the next camera frame.
 
 - [ ] **Compare independently evolving simulations.**
   - [ ] Give both engines the same starting conditions and disturbances.
   - [ ] Exercise seeing, wind, periodic error, drift, backlash and camera latency.
 - [ ] **Evaluate performance against agreed targets.**
-  - [ ] Define acceptable field motion, peak excursions, recovery times and command latency before the comparison.
+  - [x] Define [motion, peak, recovery and latency limits](verification/sim-spec-review.md) before the comparison.
   - [ ] Publish results and investigate missed targets.
 
 ### Phase 10. Shadow deployment
