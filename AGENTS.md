@@ -15,6 +15,10 @@ You can start with just “Take the next task.” This is a headless Rust guider
 - Push the accumulated commits to the private repository when a milestone in [STATUS.md](STATUS.md) is complete, including a phase exit. Keep intermediate task commits local until then.
 - Verify the remote commit and check any triggered CI run. Fix failures and push the verified correction before reporting the milestone as green.
 
+## Fork fixes
+
+At phase boundaries use the [fork review](verification/fork-review.md) and [issue inventory](verification/fork-issues.md). Check open and closed issues, PRs and source changes for the area. Record which fixes have executable Rust evidence and which are pending. If GitHub is unavailable continue with the pinned cases and record the missing refresh.
+
 ## Independent review
 
 The owner authorizes clean-context agents for review, verification and assessment without asking again. When the client supports delegation, use a fresh session with no inherited conversation for independent checks. Give the reviewer the project path, case or phase, scope, constraints and where to record evidence. Let them derive their verdict from the project and reproducible checks. Keep the review separate from implementation.

@@ -1,10 +1,12 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 3 complete · Phase 4 next**
+**Updated December 31, 2026 · Phase 3 complete · Phase 4 in progress**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. Rust also passed all ten reference images, including two real CCD crops. The daemon cannot guide a telescope yet.
 
 **Next up** — Phase 4 starts with single-star detection, position and brightness on known frames.
+
+**Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Earlier tests predate the newer defect noise floor, assistant advice and PEC gap changes.
 
 **Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
 
@@ -121,7 +123,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 4. Star detection and tracking
 
-**Planned** — Measure movement accurately even when reported tracking error looks small.
+**In progress** — Measure movement accurately even when reported tracking error looks small.
 
 - [ ] **Find and follow individual stars.**
   - [ ] Validate position, brightness, saturation and rejection of empty sky.
