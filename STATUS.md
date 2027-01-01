@@ -269,7 +269,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ## Future guiding and tuning goals
 
-**Aim for less setup time while preserving or improving guiding quality.** First reproduce [Get guiding ready in Phase 8](#phase-8-daemon-and-client-compatibility) under ALPHA-004. The five proposals below are open research goals outside the current release criteria.
+**Aim for less setup time while preserving or improving guiding quality.** First reproduce [Get guiding ready in Phase 8](#phase-8-daemon-and-client-compatibility) under ALPHA-004. The proposals below are open research goals outside the current release criteria.
 
 The [wizard review](verification/ara-wizard-review.md) explains the value of a full run on a new rig or after mechanical adjustments. Calibration measures how pulses move the star. Ten minutes of drift observations with corrections off and a separate Dec backlash test inform exposure, minimum movement and Dec settings. A three-minute guided check informs aggressiveness, settling and dithering. Budget about 21 minutes overall. On an unchanged rig, Auto can reuse prior tuning and still calibrate and check star signal in roughly three minutes. After a mechanical change that leaves the rig identity unchanged, choose Always to repeat the measurements.
 
@@ -280,6 +280,7 @@ ARA owns the workflow, user choices and tuning policy. Rust should expose measur
 - [ ] **TUNE-003 · Continuous optimization.** Generate recommendations during normal guiding with settings held fixed. Compare them offline with the full wizard under changing seeing, dithers and star loss before considering live changes.
 - [ ] **TUNE-004 · Confidence scores.** Report uncertainty for each recommendation and explain when to withhold it. Check whether stated confidence matches observed reliability on independent sessions, including weak stars and missing frames.
 - [ ] **TUNE-005 · Verify changes and roll back.** Compare matched runs before and after tuning. Demonstrate that a harmful change triggers automatic restoration of the previous settings. Verify readback and report failed restoration to the client.
+- [ ] **TUNE-006 · Automatic guide exposure.** Choose exposure using measured mount motion, seeing, guide-star signal and end-to-end correction latency. Start with the [AM5 comparison](verification/field-night.md#tune-006-guide-exposure-comparison). Verify image quality on independent sessions and retain the current exposure when evidence is inconclusive.
 
 Track experiments by ID in the [work queue](verification/README.md#future-investigation). Compare setup time, true field motion in simulation, settling time, pulse activity and lost locks against the unchanged workflow. Confirm field claims with independent observations. Link the reviewed result here before checking a goal.
 
