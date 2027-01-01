@@ -183,3 +183,38 @@ fn flat_and_edge_peaks() {
     }
     assert_eq!(grid.estimate(), Some(320.));
 }
+
+#[test]
+fn reset_after_gap_uses_gear_time_since_previous_midpoint() {
+    for (now, shift, reset) in [
+        (5477., 0., false),
+        (5478., 0., true),
+        (5476., 2., true),
+        (5478., -1., false),
+    ] {
+        for measured in [false, true] {
+            let mut g = PredictivePec::new(Settings {
+                learn: false,
+                inference_periods: 0.1,
+                ..Settings::default()
+            });
+            for i in 0..40 {
+                g.correct(2. * i as f64, 2., 0.5, 20.);
+            }
+            if shift != 0. {
+                g.dither(shift, 1.);
+            }
+            let y = if measured {
+                g.correct(now, 2., 0.5, 20.)
+            } else {
+                g.dark(now, 2.)
+            };
+            if reset {
+                assert_eq!(y, if measured { 0.3 } else { 0. });
+                assert_eq!(g.samples, 1);
+            } else {
+                assert_eq!(g.samples, 41);
+            }
+        }
+    }
+}

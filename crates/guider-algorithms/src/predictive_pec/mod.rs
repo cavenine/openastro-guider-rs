@@ -37,6 +37,7 @@ pub struct PredictivePec {
     grid: Grid,
     origin: Option<f64>,
     previous: f64,
+    last_midpoint: f64,
     endpoint: Option<f64>,
     gear_shift: f64,
     countdown: u8,
@@ -51,6 +52,7 @@ impl PredictivePec {
             grid: Grid::default(),
             origin: None,
             previous: 0.,
+            last_midpoint: 0.,
             endpoint: None,
             gear_shift: 0.,
             countdown: 0,
@@ -91,7 +93,9 @@ impl PredictivePec {
     // before prediction, including before handling any pending dither.
     fn begin(&mut self, now: f64) -> f64 {
         let elapsed = now - *self.origin.get_or_insert(now);
-        if elapsed - self.previous >= grid::SPAN {
+        if elapsed - self.previous >= grid::SPAN
+            || (self.samples > 0 && elapsed + self.gear_shift - self.last_midpoint > 5400.)
+        {
             self.reset();
             self.origin = Some(now);
             return 0.;
@@ -116,6 +120,7 @@ impl PredictivePec {
     fn step(&mut self, elapsed: f64, exposure: f64, x: f64, variance: f64, measured: bool) -> f64 {
         let t = (elapsed + self.previous) / 2. + self.gear_shift;
         self.previous = elapsed;
+        self.last_midpoint = t;
         let s = self.settings;
         let mut control = 0.;
         let mut hysteresis = 0.;
