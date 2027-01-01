@@ -55,7 +55,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 exit | Reviewed · Codex exit8 · 2026-12-31 | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) passed on dfb82b4. [Independent review](phase8-review.md) verified ARA and disconnect behavior. Alpha gaps remain in the [replacement checklist](../STATUS.md#phase-8-daemon-and-client-compatibility). |
 | Phase 9 · SIM-001 | Reviewed · Codex sim_spec · 2026-12-31 | [Independent envelopes](sim-spec-review.md) and [plant checks](../crates/guider-simulator/tests/plant.rs) for the 120-cycle Identity case. |
 | Phase 9 · SIM-002 | Passed locally · Codex · 2026-12-31 | [Closed-loop comparison](fixtures/simulation/README.md) matched all 960 signed pulse pairs. |
-| Phase 9 exit | Reviewed · Codex review9 · 2026-12-31 | [Independent integer replay](phase9-review.md) confirmed all eight trajectories. Workspace and both local coverage gates passed. All 12 corrupted fixtures failed and recovered. |
+| Phase 9 exit | Reviewed · Codex review9 · 2026-12-31 | [Independent integer replay](phase9-review.md) confirmed all eight trajectories. Workspace and both local coverage gates passed. [CI on b8a90c9](https://github.com/cavenine/openastro-guider-rs/actions/runs/53085348812) passed the workspace and all 12 deliberate mismatch and recovery checks. |
 | Phase 10 · SHADOW-001 | Ready | Specify the passive observation boundary. Prove with synthetic streams that the observer has no actuator access and a slow or disconnected observer cannot delay guiding. Keep hardware and private recordings outside this task. |
 
 ## Future investigation
