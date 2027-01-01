@@ -41,7 +41,7 @@ def probe(port, process=None):
             while "id" not in (reply := json.loads(stream.readline())):
                 pass
             assert reply["result"] == expected, reply
-        return version["PHDVersion"]
+        return version["PHDVersion"], version.get("PHDSubver")
 
 
 def legacy(home, port):
@@ -77,7 +77,10 @@ def trial(home, port, arch, prefix):
                    "-p", "KillSignal=SIGINT", "-p", "NoNewPrivileges=yes",
                    *args, "--port", str(port)])
     try:
-        print(arch, probe(port))
+        expected = sp.check_output(["dpkg-deb", "-f", deb, "Version"], text=True).split("~")[0]
+        actual = probe(port)
+        assert actual == (expected, "rs"), actual
+        print(arch, actual)
     finally:
         sp.check_call(["systemctl", "--user", "stop", name])
     output = sp.check_output([*args, "--replay", "--port", "0"], timeout=15,
@@ -94,6 +97,7 @@ if __name__ == "__main__":
         port = available()
         sp.check_call(["cc", "-shared", "-fPIC", HERE / "local.c", "-o", home / "local.so", "-ldl"])
         before = legacy(home, port)
+        assert before[0] == "3.2.0" and before[1] != "rs", before
         print("reference", before)
         native = trial(home, port, "amd64", [])
         emulated = trial(home, port, "arm64", [qemu])
