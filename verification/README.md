@@ -38,7 +38,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 6 · SESSION-002 | Reviewed · 2026-12-31 | [18 session tests and corrections](session-review.md), including calibration, full pause, pulse order, cancellation and stop. |
 | Phase 6 · RC51 | Reviewed · 2026-12-31 | [Five historical sessions](rc51-review.md) pinned all threshold, missing and in-flight observations. Reproduce separately with the local fork pin. |
 | Phase 6 · SESSION-003 | Reviewed · 2026-12-31 | [Capture and replay](fixtures/session/README.md) verified 51 ordered events and requests. |
-| Phase 6 exit | Passed locally · 2026-12-31 | [Independent approval](phase6-review.md), workspace checks, nine negative controls and both coverage gates passed. |
+| Phase 6 exit | Passed · 2026-12-31 | [Independent approval](phase6-review.md), workspace checks, nine negative controls and both coverage gates passed locally. Release replay passed including RC51. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488) verified workspace, reference pilots and negative controls on `222c355`. |
 | Phase 7 · ALPACA-001 | Ready | Establish a stateful simulated camera contract. Verify acquisition, dimensions, transient errors, abort, stale replies and full-frame recovery after a cropped exposure. Review [fork equipment cases](fork-review.md) before implementation. |
 
 ## Future investigation

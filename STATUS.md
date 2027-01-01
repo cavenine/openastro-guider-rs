@@ -232,7 +232,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
-| 2026-12-31 | Phase 6 passed locally. Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
+| 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |
 | 2026-12-31 | Phase 4 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510). The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
 | 2026-12-31 | Phase 3 passed locally and in CI. All 12 image tests passed and the defect selection regression was independently verified. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53061390482) · [Corpus](verification/fixtures/image/README.md) · [Exit review](verification/phase3-review.md) |
