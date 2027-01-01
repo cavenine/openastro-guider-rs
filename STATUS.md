@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 2 complete · Phase 3 in progress**
+**Updated December 31, 2026 · Phase 3 complete · Phase 4 next**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. The daemon cannot guide a telescope yet.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. Rust also passed all ten reference images, including two real CCD crops. The daemon cannot guide a telescope yet.
 
-**Next up** — Complete the independent review of the ten-image corpus and defect corrections.
+**Next up** — Phase 4 starts with single-star detection, position and brightness on known frames.
 
 **Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
 
@@ -33,6 +33,7 @@
 - [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
 - [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
 - [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
+- [x] **Image processing** · [Phase 3](#phase-3-image-processing) — [Independent review](verification/phase3-review.md) verified the reference corpus.
 - [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
@@ -107,16 +108,16 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 3. Image processing
 
-**In progress** — Produce trustworthy measurements from raw guide-camera frames.
+**Complete · December 31, 2026** — [Independent review](verification/phase3-review.md) confirmed the tested pixel operations. Star detection follows in Phase 4.
 
 - [x] **Build a [repeatable image collection](verification/fixtures/image/README.md).**
   - [x] Include synthetic frames with known pixel values and representative real frames.
   - [x] Cover noise, saturated pixels, hot pixels and uneven frame dimensions.
-- [ ] **Verify each processing step.**
+- [x] **Verify each processing step.**
   - [x] Verify [dark subtraction and raw saturation](crates/guider-image/tests/corpus.rs).
   - [x] Check [binning and filtering](crates/guider-image/tests/corpus.rs).
   - [x] Check [defect maps and repairs](verification/fixtures/image/README.md#rust-comparison).
-  - [ ] Compare processed images with reviewed reference values across the collection.
+  - [x] Compare processed images with [reviewed reference values](verification/fixtures/image/corpus-review.md) across the collection.
 
 ### Phase 4. Star detection and tracking
 
@@ -224,6 +225,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 3 passed locally. All 12 image tests passed and the defect selection regression was independently verified. | [Corpus](verification/fixtures/image/README.md) · [Exit review](verification/phase3-review.md) |
 | 2026-12-31 | A review found that pixel order changed a defect threshold. Replaced the running variance and added six regression examples. | [Counterexample](verification/fixtures/image/defect-review.md) · [Regression](crates/guider-image/tests/corpus.rs) |
 | 2026-12-31 | Phase 2 passed locally and in CI. Keep the newest prediction history. Phase 3 can begin. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) · [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
