@@ -4,3 +4,8 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 description = "Equipment orchestration and timing"
+
+[dependencies]
+guider-core = { path = "../guider-core" }
+guider-calibration = { path = "../guider-calibration" }
+guider-image = { path = "../guider-image" }

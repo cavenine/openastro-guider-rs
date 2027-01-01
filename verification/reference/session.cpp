@@ -1,0 +1,64 @@
+// SESSION-001. Compile the pinned Identity method with only the types it needs.
+// The empty base holds no device. The pinned constructor receives a null mount.
+#include "calibration_transform.h"
+#include "guide_move_plan.h"
+#include "star_find_core.h"
+#include <array>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+
+struct Mount;
+enum GuideAxis { GUIDE_RA, GUIDE_DEC };
+enum GUIDE_ALGORITHM { GUIDE_ALGORITHM_IDENTITY };
+struct GuideAlgorithm {
+    GuideAlgorithm(Mount*, GuideAxis) {}
+};
+struct GuideAlgorithmIdentity : GuideAlgorithm {
+    GuideAlgorithmIdentity(Mount*, GuideAxis);
+    ~GuideAlgorithmIdentity();
+    GUIDE_ALGORITHM Algorithm() const;
+    void reset();
+    double result(double);
+};
+#include "guide_algorithm_identity.cpp"
+
+static int signed_ms(guide_move_plan::Dir dir, int ms) {
+    using guide_move_plan::Dir;
+    return dir == Dir::West || dir == Dir::South ? ms : -ms;
+}
+
+int main() {
+    using namespace guide_move_plan;
+    using namespace calibration_transform;
+    GuideAlgorithmIdentity ra(nullptr, GUIDE_RA), dec(nullptr, GUIDE_DEC);
+    AxisPolicy policy;
+    policy.maxRaMs = 300;
+    policy.maxDecMs = 250;
+    LimitTracker ra_limits, dec_limits;
+    std::array<unsigned short, 33 * 33> pixels;
+    star_find::StarImage image;
+    image.width = image.height = 33;
+    image.data = pixels.data();
+    std::cout << std::setprecision(17);
+    for (int expected : {1000, 2000, 4000, 6000, 8000, 9000}) {
+        int time;
+        if (!(std::cin >> time) || time != expected)
+            return 1;
+        for (auto& pixel : pixels)
+            if (!(std::cin >> pixel))
+                return 2;
+        auto star = star_find::FindStar(image, 16, 16, 4, star_find::Mode::Centroid, 0, 99, 65535);
+        if (time == 9000)
+            return star.found || !(std::cin >> std::ws).eof() ? 3 : 0;
+        if (star.result != star_find::Result::Ok)
+            return 4;
+        auto offset = CameraToMount(star.x - 16, star.y - 16, 0, YAngleError(0, std::acos(-1.) / 2)).mount;
+        auto plan = PlanOffset(ra.result(offset.x), dec.result(offset.y), 0.004, 0.005);
+        auto x = PlanAxis(plan.raDir, plan.raMs, ALGO_RESULT, policy, ra_limits, dec_limits);
+        auto y = PlanAxis(plan.decDir, plan.decMs, ALGO_RESULT, policy, ra_limits, dec_limits);
+        std::cout << time << ' ' << star.x << ' ' << star.y << ' ' << offset.x << ' ' << offset.y
+                  << ' ' << signed_ms(plan.raDir, plan.raMs) << ' ' << signed_ms(plan.decDir, plan.decMs)
+                  << ' ' << signed_ms(plan.raDir, x.ms) << ' ' << signed_ms(plan.decDir, y.ms) << '\n';
+    }
+}

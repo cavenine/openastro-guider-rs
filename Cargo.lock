@@ -95,6 +95,10 @@ version = "0.0.0"
 name = "guider-core"
 version = "0.0.0"
 dependencies = [
+ "guider-algorithms",
+ "guider-calibration",
+ "guider-image",
+ "guider-stars",
  "serde_json",
 ]
 
@@ -120,10 +124,18 @@ version = "0.0.0"
 [[package]]
 name = "guider-recording"
 version = "0.0.0"
+dependencies = [
+ "guider-session",
+]
 
 [[package]]
 name = "guider-session"
 version = "0.0.0"
+dependencies = [
+ "guider-calibration",
+ "guider-core",
+ "guider-image",
+]
 
 [[package]]
 name = "guider-simulator"

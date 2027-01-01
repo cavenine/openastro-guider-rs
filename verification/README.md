@@ -34,7 +34,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 5 · CAL-005 | Reviewed · 2026-12-31 | [Adjustment, rotation and restore](cal-adjust.md) plus the [clear guard review](phase5-review.md). |
 | Phase 5 exit | Passed · 2026-12-31 | [30 calibration tests](fixtures/calibration/README.md), six C++ replays, eight negative controls and both coverage gates passed. |
 | Phase 6 · PEC-005 gap | Passed locally · 2026-12-31 | [Gear midpoint regression](../crates/guider-algorithms/src/predictive_pec/tests.rs) changed the first dark prediction at 5401 s from 1374.99 px to zero. Keep PEC out of session control pending grid, fit subset and signed dither checks. |
-| Phase 6 · SESSION-001 | Claimed · Codex · 2026-12-31 · guider-core and guider-recording | Define an independently reviewed replay with monotonic frame times, calibration reports, delayed pulse completions and stop. Check [fork issues](fork-issues.md) #294, #369 and #370. Resolve GA-002, PEC-005 and IMG-004 before integrating affected behavior. |
+| Phase 6 · SESSION-001 | Passed locally · 2026-12-31 | [Reference inputs](fixtures/session/oracle.md), [controller and settling probes](session-spec.md) and [pulse limits](session-pulses.md). |
+| Phase 6 · SESSION-002 | Claimed · Codex · 2026-12-31 | Drive the headless session and handle delayed completions. |
 
 ## Future investigation
 
