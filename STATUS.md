@@ -1,6 +1,6 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 10 in progress · Alpha pending**
+**Updated January 1, 2027 · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
@@ -56,16 +56,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**4147 of 4147 measured Rust lines and 1022 of 1022 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup, the closed-loop model and passive comparison. These counts exclude Python, C++ and test drivers.
+**4150 of 4150 measured Rust lines and 1028 of 1028 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup, the closed-loop model and passive comparison. These counts exclude Python, C++ and test drivers.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 4147/4147 · 100% | At least 95% with no regression |
+| Workspace lines | 4150/4150 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 388/388 lines · 90/90 branch outcomes · 23 focused tests | Verify observed state and recovery under faults |
+| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 391/391 lines · 96/96 branch outcomes · 25 focused tests | Verify observed state and recovery under faults |
 | [Session decisions and replay](verification/fixtures/session/README.md) | 525/525 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
@@ -231,8 +231,11 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 11. Supervised imaging
 
-**Planned · Beta target** — Demonstrate real imaging sessions with Rust controlling the equipment.
+**Preparation in progress · Beta target** — [Supervised trial checklist](verification/supervised-imaging.md). Only loopback rehearsal is underway. Field operation still requires Phase 10 evidence and operator authorization.
 
+- [x] **Rehearse cancellation on simulated equipment.**
+  - [x] Verify [stop before each mount request](verification/trial-stop-review.md) and suppress Dec after uncertain RA delivery.
+  - [x] Reject restart while a correction is outstanding and ignore its late duplicate.
 - [ ] **Prepare a supervised trial.**
   - [ ] Confirm operator authorization, exclusive control, stop procedure and fallback.
   - [ ] Check calibration, pulse direction and star recovery on the test setup.
@@ -255,6 +258,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) |
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 8 passed [hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) and independent review for ARA integration and disconnect handling. Keep C++ for imaging until end-to-end control and migration work in Rust. | [Exit review](verification/phase8-review.md) · [Service trial](verification/fixtures/package/README.md) |
 | 2026-12-31 | The concurrent simulation passed locally. Keep C++ in control pending synchronized field observations. | [Independent review](verification/shadow-concurrent-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53088571393) |

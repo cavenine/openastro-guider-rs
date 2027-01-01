@@ -678,3 +678,87 @@ fn missing_start_acknowledgement_aborts_once() {
     );
     assert_eq!(t.ms, 0);
 }
+
+#[test]
+fn stop_between_mount_requests() {
+    struct StopAfter<'a>(&'a Fake, usize);
+    impl Clock for StopAfter<'_> {
+        fn now(&self) -> u64 {
+            0
+        }
+        fn wait(&mut self, _: u64) -> bool {
+            self.0.lock().calls.len() < self.1
+        }
+    }
+    let checks = ["GET canpulseguide", "GET slewing", "GET ispulseguiding"];
+    for completed in 0..=checks.len() {
+        let (scope, mut m, _) = mount();
+        scope.lock().calls.clear();
+        let mut clock = StopAfter(&scope, completed);
+        assert_eq!(m.pulse(&mut clock, Direction::West, 250), Reply::Refused);
+        assert_eq!(
+            scope.lock().calls,
+            checks[..completed],
+            "stop after {completed} reads"
+        );
+    }
+}
+
+#[test]
+fn supervised_stop_and_restart() {
+    for (sent, reply) in [(false, Reply::Refused), (true, Reply::Unknown)] {
+        let (f, mut c, mut t) = camera(33, 33);
+        let (scope, mut m, _) = mount();
+        let mut s = Session::new(Config::reference());
+        let mut w = Worker::new(Some(TRACK));
+        f.lock().scene[16][16] = 2500;
+        let start = s.step(t.ms, Input::Guide);
+        let (guide, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &start);
+        f.lock().scene[16][16] = 0;
+        f.lock().scene[17][17] = 2500;
+        let (ra, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &guide);
+        let request = ra.last().unwrap();
+        assert_eq!(*request, Output::Pulse(3, Direction::West, 250));
+        scope.lock().calls.clear();
+        // Stop either before the worker starts or during the post-PUT wait.
+        // Hold its completion until the session processes the operator command.
+        let stop = t.ms + if sent { 100 } else { 0 };
+        t.cancel = Some(stop);
+        let (done, _) = w.execute(&mut t, &mut c, &mut m, request).unwrap();
+        assert!(matches!(done, Input::Move(3, result) if result == reply));
+        let stopping = s.step(stop, Input::Stop);
+        assert!(stopping.contains(&Output::Cancel(3)));
+        assert!(stopping.contains(&Output::LoopStopped));
+        for event in stopping {
+            assert!(w.execute(&mut t, &mut c, &mut m, &event).is_none());
+        }
+        assert_eq!(s.step(stop, Input::Guide), [Output::Rejected]);
+        assert_eq!(
+            s.step(t.ms, done),
+            [Output::StepDone(reply), Output::GuidingStopped]
+        );
+        assert!(s.step(t.ms, Input::Move(3, Reply::Observed)).is_empty());
+        t.cancel = None;
+        assert!(w.execute(&mut t, &mut c, &mut m, request).is_none());
+        let restart = s.step(t.ms, Input::Guide);
+        assert_eq!(restart, [Output::Capture(4, 1000)]);
+        let (fresh, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &restart);
+        assert_eq!(f.lock().props["numx"], 33);
+        assert!(fresh.contains(&Output::GuidingStarted));
+        let log = &scope.lock().calls;
+        if sent {
+            assert_eq!(
+                log,
+                &[
+                    "GET canpulseguide",
+                    "GET slewing",
+                    "GET ispulseguiding",
+                    "PUT pulseguide",
+                    "pulse 3 250"
+                ]
+            );
+        } else {
+            assert!(log.is_empty());
+        }
+    }
+}

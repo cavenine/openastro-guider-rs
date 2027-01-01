@@ -63,6 +63,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 10 · SHADOW-007 delivery | Reviewed · 2026-12-31 | [Reader restart](shadow-reader-review.md) recovered all 14 pairs. Commands matched the control. The [previous daemon CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53087699901) passed all 14 negative controls. |
 | Phase 10 · SHADOW-007 observer | Reviewed · 2026-12-31 | [Concurrent comparison](shadow-concurrent-review.md) matched all 14 frames after restart. A reversed RA request failed at frame 9 in confined replay. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53088571393) passed. The connected trial runs locally. |
 | Phase 10 · SHADOW-008 | Awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
+| Phase 11 · TRIAL-001 | Reviewed · 2027-01-01 | [Loopback stop rehearsal](supervised-imaging.md) passed at each request boundary. [Independent review](trial-stop-review.md) covers delayed completions and restart. |
 
 ## Future investigation
 

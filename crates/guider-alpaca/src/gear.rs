@@ -5,10 +5,13 @@ impl AlpacaMount {
     pub fn new(addr: SocketAddr, index: u32, client: u32) -> Self {
         Self(Endpoint::new(addr, "telescope", index, client))
     }
-    fn ready(&mut self) -> Result<bool> {
+    fn ready(&mut self, time: &mut dyn Clock) -> Result<bool> {
         Ok(self.0.online
+            && time.wait(0)
             && self.0.flag("canpulseguide")?
+            && time.wait(0)
             && !self.0.flag("slewing")?
+            && time.wait(0)
             && !self.0.flag("ispulseguiding")?)
     }
 }
@@ -27,7 +30,7 @@ fn before_poll(ms: u64, elapsed: u64) -> u64 {
 
 impl Mount for AlpacaMount {
     fn pulse(&mut self, time: &mut dyn Clock, direction: Direction, ms: u32) -> Reply {
-        if ms == 0 || self.ready() != Ok(true) || !time.wait(0) {
+        if ms == 0 || self.ready(time) != Ok(true) || !time.wait(0) {
             return Reply::Refused;
         }
         let code = match direction {

@@ -34,6 +34,8 @@ Phase 6 refresh on December 31 local time found four issue timestamp changes. Th
 
 [Phase 10](shadow-concurrent-review.md) rechecked the 378 records at the same pin. The simulator pairs raw pixels by image ID and bypasses HTTP caching (#259). Its timing ends before RA dispatch, so it cannot verify exposure overlap (#119). All simulated moves succeeded. The failed RA case (#294) still needs paired field evidence to compare the two engines.
 
+[Phase 11 preparation](trial-stop-review.md) checked all 378 records at the same revision. For #294, a cancelled mount request now skips remaining readiness checks. A blocking HTTP call can still delay stop. The session rehearsal verifies no Dec write after uncertain RA delivery. Live stop timing and operator handoff remain open.
+
 ## Refresh at phase boundaries
 
 Run `python3 scripts/fork_review.py` with authenticated GitHub CLI access. It compares issue and PR states, update times and main against [the snapshot](fork.json). Review differences, including reopened issues, before refreshing. A newer revision does not invalidate the recorded historical comparison. Keep separate evidence for intentional changes. Compare relevant source, test and changelog changes even if the issue list is unchanged. Keep the last reviewed pin available offline.
