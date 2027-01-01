@@ -72,15 +72,22 @@ impl Frame {
     }
 
     fn sample_deviation(&self) -> f64 {
-        let mut mean = 0.;
-        let mut q = 0.;
-        for (i, &v) in self.pixels.iter().enumerate() {
-            let x = f64::from(v);
-            let delta = x - mean;
-            mean += delta / (i + 1) as f64;
-            q += delta * (x - mean);
+        // A running floating-point mean can round an exact integer sigma
+        // down, changing the selection threshold when pixels are reordered.
+        // Center the exact moments on the integer part of the mean first.
+        let n = self.pixels.len() as u128;
+        let mut sum = 0_u128;
+        let mut squares = 0_u128;
+        for &value in &self.pixels {
+            let v = u128::from(value);
+            sum += v;
+            squares += v * v;
         }
-        (q / (self.pixels.len() - 1) as f64).sqrt()
+        let (center, remainder) = (sum / n, sum % n);
+        // sum((x-center)^2) = squares - center*(sum + remainder).
+        let centered = squares - center * (sum + remainder);
+        let correction = (remainder * remainder) as f64 / n as f64;
+        ((centered as f64 - correction) / (n - 1) as f64).sqrt()
     }
 
     /// Ordered local coordinates for repair. Cold before hot, then increasing

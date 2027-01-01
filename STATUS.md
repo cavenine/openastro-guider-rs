@@ -43,16 +43,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**911 of 911 measured Rust lines and 162 of 162 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**914 of 914 measured Rust lines and 162 of 162 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 911/911 · 100% | At least 95% with no regression |
+| Workspace lines | 914/914 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Image processing](crates/guider-image/tests/corpus.rs) | 267/267 lines · 46/46 branch outcomes | All lines and reviewed pixels |
+| [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
@@ -224,6 +224,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | A review found that pixel order changed a defect threshold. Replaced the running variance and added six regression examples. | [Counterexample](verification/fixtures/image/defect-review.md) · [Regression](crates/guider-image/tests/corpus.rs) |
 | 2026-12-31 | Phase 2 passed locally and in CI. Keep the newest prediction history. Phase 3 can begin. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) · [Scenarios and checks](verification/phase2.md) · [Independent exit review](verification/phase2-review.md) |
 | 2026-12-31 | Both Rust pilots passed locally. GA-001 handles the synthetic gap. The production cutoff remains open. | [Results](verification/fixtures/assistant-gap/README.md) · [Extended checks](docs/coverage.md#extended-checks) |
 | 2026-12-31 | Phase 2 started. Rust matched the pinned ResistSwitch kernel locally. | [Independent expectations](verification/fixtures/resist-switch/review.md) · [Tests](crates/guider-algorithms/tests/resist_switch.rs) |

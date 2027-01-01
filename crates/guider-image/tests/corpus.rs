@@ -322,3 +322,19 @@ fn dark_selection_matches_two_pass_calculation() {
         }
     }
 }
+
+#[test]
+fn integer_sigma_is_independent_of_pixel_order() {
+    // Mean 9.5, sum of squared deviations 27, sample SD exactly 3.
+    // Median 11 gives two qualifying cold deviations and a rejected +2.
+    for offset in [0, 65522] {
+        for (data, want) in [
+            ([7, 7, 11, 13], [(0, 0), (1, 0)]),
+            ([13, 11, 7, 7], [(0, 1), (1, 1)]),
+            ([7, 13, 11, 7], [(0, 0), (1, 1)]),
+        ] {
+            let frame = Frame::new(2, 2, data.map(|x| x + offset).to_vec(), 0).unwrap();
+            assert_eq!(frame.defect_map(50, 50).unwrap(), want);
+        }
+    }
+}
