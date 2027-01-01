@@ -31,6 +31,7 @@ pub struct Frame {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Failure {
+    Cleared,
     RaStalled,
     DecStalled,
     Backlash,
@@ -76,7 +77,11 @@ impl Default for Settings {
 }
 impl Settings {
     fn cos_dec(self) -> f64 {
-        self.declination_rad.unwrap_or(0.).cos().abs()
+        self.declination_rad
+            .filter(|x| x.is_finite())
+            .unwrap_or(0.)
+            .cos()
+            .abs()
     }
     pub fn ra_step_ms(self) -> u32 {
         ((self.step_ms as f64 / self.cos_dec().max(0.25)).ceil() as u32)
@@ -105,6 +110,7 @@ impl Settings {
 
 #[derive(Clone, Copy)]
 enum Phase {
+    Cleared,
     Out(Direction),
     Return {
         dir: Direction,
@@ -173,7 +179,7 @@ impl Run {
         })
     }
     pub fn clear(&mut self) {
-        self.phase = None;
+        self.phase = Some(Phase::Cleared);
         self.pending = None;
     }
 
@@ -185,7 +191,7 @@ impl Run {
         match result {
             Pulse(..) => self.pending = Some(result),
             Wait => {}
-            _ => self.clear(),
+            _ => self.phase = None,
         }
         result
     }
@@ -230,6 +236,7 @@ impl Run {
             });
         }
         match phase {
+            Phase::Cleared => Failed(Failure::Cleared),
             Phase::Out(dir) => self.outward(f, origin, dir),
             Phase::Return {
                 dir,

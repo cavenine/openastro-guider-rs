@@ -43,6 +43,7 @@ fn reject_unreliable_fits() {
     assert!(fit_ra(&[], false).is_none());
     assert!(fit_ra(&s[..11], false).is_none());
     assert!(fit_ra(&legs(2400., false, Vec2::default()), false).is_none());
+    assert!(fit_ra(&legs(2400., true, Vec2(0.0001, -0.00005)), true).is_none());
     assert!(fit_ra(&legs(0., false, Vec2(0.001, 0.)), false).is_none());
     for a in &mut s {
         a.time_ms = 1.;

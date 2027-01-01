@@ -142,7 +142,7 @@ fn rejected_and_unknown_replies() {
             },
             true
         ),
-        Stopped
+        Failed(Failure::Cleared)
     );
 }
 #[test]
@@ -338,4 +338,15 @@ fn never_nudge_if_south_has_not_moved() {
         r.advance(frame(24, 0., 19.999), true),
         Complete(_)
     ));
+}
+#[test]
+fn unavailable_declination_does_not_expand_step() {
+    for d in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let s = Settings {
+            declination_rad: Some(d),
+            ..config()
+        };
+        assert_eq!(s.ra_step_ms(), 500);
+        assert!((s.clearing_px(0.004) - 1.2).abs() < 1e-12);
+    }
 }

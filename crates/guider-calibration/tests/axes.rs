@@ -55,3 +55,14 @@ fn camera_displacements_preserve_origin_and_scale() {
         }
     }
 }
+#[test]
+fn mirrored_only_beyond_tie() {
+    for (angle, mirrored) in [
+        (-1e-9, true),
+        (1e-9, false),
+        (std::f64::consts::PI + 1e-9, true),
+        (std::f64::consts::PI - 1e-9, false),
+    ] {
+        assert_eq!(Axes::new(0., angle, 1., 1.).unwrap().mirrored(), mirrored);
+    }
+}
