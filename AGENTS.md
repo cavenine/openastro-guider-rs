@@ -1,6 +1,6 @@
 # OpenAstro Guider RS agent instructions
 
-You can start with just “Take the next task.” This is a headless Rust guider. Check the work queue for the current phase. The [repository](https://github.com/cavenine/openastro-guider-rs) is private. Keep development local unless the owner authorizes publishing changes.
+You can start with just “Take the next task.” This is a headless Rust guider. Check the work queue for the current phase. The [repository](https://github.com/cavenine/openastro-guider-rs) is private.
 
 ## Start here
 
@@ -8,6 +8,12 @@ You can start with just “Take the next task.” This is a headless Rust guider
 2. For an explicit request, follow its scope. For open-ended work, take the first ready item in the [work queue](verification/README.md) that you can verify independently. Check for existing work before editing. If a dependency is unavailable, record the blocker and pick an independent item. Never manufacture approval.
 3. Run `python3 scripts/check.py` from the project root. Inspect any failure before attributing it to your work. Use the task’s focused check during development and repeat the complete check at handoff.
 4. Finish one verifiable change. Update the queue with evidence and the next actionable step. Report changed paths, checks, actual outcomes, and open risks. Keep unrelated work intact.
+
+## Commits and milestone pushes
+
+- Commit each completed task after verification. Include its tests and documentation, and leave unrelated work out of the commit.
+- Push the accumulated commits to the private repository when a milestone in [STATUS.md](STATUS.md) is complete, including a phase exit. Keep intermediate task commits local until then.
+- Verify the remote commit and check any triggered CI run. Fix failures and push the verified correction before reporting the milestone as green.
 
 ## Independent review
 
