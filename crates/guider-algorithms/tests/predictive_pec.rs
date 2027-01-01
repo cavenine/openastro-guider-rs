@@ -126,24 +126,26 @@ fn changing_gains_preserves_history_after_a_long_dark_session() {
 }
 
 #[test]
-fn stale_history_cannot_command_the_first_sample_after_a_full_window_gap() {
-    for measured in [true, false] {
-        let mut g = PredictivePec::new(Settings {
-            learn: false,
-            inference_periods: 0.1,
-            ..Settings::default()
-        });
-        for t in 0..40 {
-            g.correct(2. * t as f64, 2., 0.5, 20.);
+fn stale_history_cannot_command_the_first_sample_after_a_gap() {
+    for now in [5478., 78. + 10240.] {
+        for measured in [true, false] {
+            let mut g = PredictivePec::new(Settings {
+                learn: false,
+                inference_periods: 0.1,
+                ..Settings::default()
+            });
+            for t in 0..40 {
+                g.correct(2. * t as f64, 2., 0.5, 20.);
+            }
+
+            let y = if measured {
+                g.correct(now, 2., 0.5, 20.)
+            } else {
+                g.dark(now, 2.)
+            };
+            assert_eq!(y, if measured { 0.3 } else { 0. });
+            assert_eq!(g.correct(now + 2., 2., 0.125, 20.), 0.);
         }
-        let now = 78. + 10240.;
-        let y = if measured {
-            g.correct(now, 2., 0.5, 20.)
-        } else {
-            g.dark(now, 2.)
-        };
-        assert_eq!(y, if measured { 0.3 } else { 0. });
-        assert_eq!(g.correct(now + 2., 2., 0.125, 20.), 0.);
     }
 }
 
