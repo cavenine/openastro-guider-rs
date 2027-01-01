@@ -22,6 +22,8 @@ For the Rust line coverage gate run `python3 scripts/coverage.py`. See [coverage
 
 The [reference runner](verification/README.md#running-the-reference) reads six pinned files from a local Git checkout or downloads and checksum-verifies them from GitHub. It builds only isolated calculations in a temporary directory. A reported GA-001 timeout is the expected historical failure. The Rust Hysteresis and [ResistSwitch](verification/fixtures/resist-switch/README.md) controllers must match their reviewed traces. The Rust Guiding Assistant pilot must terminate and match its independently reviewed recommendations.
 
+Run `cargo test --locked -p guider-image` for the [image corpus](verification/fixtures/image/README.md). The [CCD crops and credits](verification/fixtures/image/README.md#observational-data-and-attribution) are included for offline verification. The [controller replays](verification/phase2.md) and [image reference rebuild](verification/fixtures/image/README.md#historical-replay) document additional local checks.
+
 ## Continuous integration
 
 [Guider verification](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) checks pull requests and pushes to main on a single standard Linux runner. Documentation-only updates skip automatic runs. New runs cancel superseded runs on the same ref and event. Routine jobs have an eight-minute timeout and upload no artifacts.
