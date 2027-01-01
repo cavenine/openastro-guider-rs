@@ -17,9 +17,9 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 2 · Filters | Reviewed locally · 2026-12-31 | [453 observations and Hysteresis settings](fixtures/filters/implementation-review.md) passed. |
 | Phase 2 · Predictive PEC | Reviewed locally · 2026-12-31 | [141 steps](fixtures/predictive-pec/implementation-review.md) and [three nine-hour feedback replays](phase2.md#correct) passed. Keep the latest 2048 cells. |
 | Phase 2 exit | Passed locally · 2026-12-31 | [Independent approval](phase2-review.md) covers the reviewed algorithm scenarios. [Commands, coverage and intentional differences](phase2.md). [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53059833715) passed on `9a26dab`, including all five mismatch and recovery checks. |
-| Phase 3 · Corpus | Captured · Codex · 2026-12-31 | [Ten cases](fixtures/image/README.md) including two real CCD crops. [Independent contracts](fixtures/image/spec-review.md) define preserve and correct cases. |
-| Phase 3 · IMG-001 | Claimed · Codex · 2026-12-31 | Implement frame validation, raw saturation and dark correction in guider-image. |
-| Phase 3 · IMG-002 | Ready | Verify complete-tile binning, forward mean and median filters. |
+| Phase 3 · Corpus | [Reviewed](fixtures/image/corpus-review.md) | [Ten cases](fixtures/image/README.md) including two real CCD crops. [Independent contracts](fixtures/image/spec-review.md) define preserve and correct cases. |
+| Phase 3 · IMG-001 | Passed locally · 2026-12-31 | [Three tests](../crates/guider-image/tests/corpus.rs) cover geometry, raw saturation and correction. A 31 ADU mutation at (1,0) failed against 30 and recovered. |
+| Phase 3 · IMG-002 | Claimed · Codex · 2026-12-31 | Verify complete-tile binning, forward mean and median filters. |
 | Phase 3 · IMG-003 | Ready | Build and apply ordered defect maps, including tied residuals. |
 
 ## Future investigation

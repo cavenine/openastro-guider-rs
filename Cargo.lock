@@ -109,6 +109,9 @@ version = "0.0.0"
 [[package]]
 name = "guider-image"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "guider-protocol"

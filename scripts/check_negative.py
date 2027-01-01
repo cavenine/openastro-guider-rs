@@ -49,6 +49,10 @@ def corrupt_correction(step):
     return change
 
 
+def change_dark(data):
+    data["pedestal"]["corrected"][1] = 31
+
+
 def change_gap(data):
     data[3]["dec_px"] = 0.25
 
@@ -75,3 +79,6 @@ if __name__ == "__main__":
         check(work, "fixtures/predictive-pec/observed.csv",
               ["predictive_pec", "pinned_predictions"],
               "PEC step 91 expected 99", corrupt_correction(91))
+
+        check(work, "fixtures/image/observed.json", ["corpus", "dark_correction"],
+              "pedestal corrected pixel (1,0) expected 31 got 30", change_dark)

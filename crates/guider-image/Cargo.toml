@@ -4,3 +4,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 description = "Raw frames, dark subtraction, defect correction, filtering"
+
+[dev-dependencies]
+serde_json = "1"
