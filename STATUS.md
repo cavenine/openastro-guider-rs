@@ -52,11 +52,11 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**3954 of 3954 measured Rust lines and 968 of 968 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot and the daemon with simulator setup. Most of the guider remains unimplemented.
+**4007 of 4007 measured Rust lines and 978 of 978 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup and the closed-loop model. These counts exclude Python, C++ and test drivers.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 3954/3954 · 100% | At least 95% with no regression |
+| Workspace lines | 4007/4007 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
@@ -68,12 +68,13 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Daemon and protocol](verification/rpc-review.md) | 754/754 lines · 108/108 branch outcomes · 18 focused tests | Verify client isolation, wire behavior and compatibility |
+| [Closed-loop simulator](verification/fixtures/simulation/README.md) | 53/53 lines · 10/10 branch outcomes · 960 matching pulse pairs | Match the fork and satisfy independent performance limits |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
 | Guide algorithm mutation tests | Prior run caught 51/51 compilable changes · [11/11 targeted Phase 2 changes caught](verification/phase2.md#verification-controls) | Investigate survivors |
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
-The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. The [equipment tests](crates/guider-alpaca/tests/device.rs) use an exclusive worker and a simulated bin-1 monochrome camera. Hardware behavior, closed-loop accuracy and full client initialization remain unmeasured.
+The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. The [equipment tests](crates/guider-alpaca/tests/device.rs) use an exclusive worker and a simulated bin-1 monochrome camera. Hardware behavior, real-sky accuracy and full client initialization remain unmeasured.
 
 ## Phase checklist
 
@@ -199,9 +200,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 **In progress** — Measure how each correction changes the next camera frame.
 
-- [ ] **Compare independently evolving simulations.**
-  - [ ] Give both engines the same starting conditions and disturbances.
-  - [ ] Exercise seeing, wind, periodic error, drift, backlash and camera latency.
+- [x] **Compare independently evolving simulations.**
+  - [x] Give [both engines](crates/guider-simulator/tests/feedback.rs) the same starting conditions and disturbances.
+  - [x] Exercise [seeing, wind, periodic error, drift, backlash and camera latency](verification/fixtures/simulation/README.md).
 - [ ] **Evaluate performance against agreed targets.**
   - [x] Define [motion, peak, recovery and latency limits](verification/sim-spec-review.md) before the comparison.
   - [ ] Publish results and investigate missed targets.

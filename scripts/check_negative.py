@@ -114,3 +114,9 @@ if __name__ == "__main__":
 
         check(work, "fixtures/rpc/idle.json", ["rpc", "idle_contract"],
               "RPC-001 exchange 1", change_state)
+
+        def change_pulse(rows):
+            rows[35] = "7,35,-12,-2"
+
+        check(work, "fixtures/simulation/pulses.csv", ["feedback", "closed_loop"],
+              "SIM-002 seed 7 cycle 35 expected 7,35,-12,-2 got 7,35,12,-2", change_pulse)

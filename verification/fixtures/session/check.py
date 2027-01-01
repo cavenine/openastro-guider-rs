@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from star_reference import source
 
 
-def capture(build):
+def compile_reference(build):
     sources = []
     for name in ("star_find_core", "calibration_transform", "guide_move_plan"):
         for ext in ("h", "cpp"):
@@ -25,6 +25,11 @@ def capture(build):
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++17", "-ffp-contract=off", "-O2",
                     "-I", build, "-I", reference, reference / "session.cpp", *sources,
                     "-o", exe], check=True, timeout=60)
+    return exe
+
+
+def capture(build):
+    exe = compile_reference(build)
     return subprocess.check_output([exe], input=(HERE / "frames.txt").read_text(),
                                    text=True, timeout=5)
 

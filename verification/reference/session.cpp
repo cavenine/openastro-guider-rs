@@ -5,6 +5,7 @@
 #include "star_find_core.h"
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 
@@ -28,7 +29,9 @@ static int signed_ms(guide_move_plan::Dir dir, int ms) {
     return dir == Dir::West || dir == Dir::South ? ms : -ms;
 }
 
-int main() {
+int main(int argc, char**) {
+    const bool simulation = argc == 2;
+    using Clock = std::chrono::steady_clock;
     using namespace guide_move_plan;
     using namespace calibration_transform;
     GuideAlgorithmIdentity ra(nullptr, GUIDE_RA), dec(nullptr, GUIDE_DEC);
@@ -41,14 +44,22 @@ int main() {
     image.width = image.height = 33;
     image.data = pixels.data();
     std::cout << std::setprecision(17);
-    for (int expected : {1000, 2000, 4000, 6000, 8000, 9000}) {
+    constexpr int schedule[] = {1000, 2000, 4000, 6000, 8000, 9000};
+    for (int k = 0; k < (simulation ? 120 : 6); ++k) {
+        int expected = simulation ? k : schedule[k];
         int time;
         if (!(std::cin >> time) || time != expected)
             return 1;
         for (auto& pixel : pixels)
             if (!(std::cin >> pixel))
                 return 2;
+        auto start = Clock::now();
         auto star = star_find::FindStar(image, 16, 16, 4, star_find::Mode::Centroid, 0, 99, 65535);
+        if (simulation && !star.found) {
+            auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+            std::cout << k << " 0 0 0 0 0 " << ns << std::endl;
+            continue;
+        }
         if (time == 9000)
             return star.found || !(std::cin >> std::ws).eof() ? 3 : 0;
         if (star.result != star_find::Result::Ok)
@@ -57,6 +68,14 @@ int main() {
         auto plan = PlanOffset(ra.result(offset.x), dec.result(offset.y), 0.004, 0.005);
         auto x = PlanAxis(plan.raDir, plan.raMs, ALGO_RESULT, policy, ra_limits, dec_limits);
         auto y = PlanAxis(plan.decDir, plan.decMs, ALGO_RESULT, policy, ra_limits, dec_limits);
+        if (simulation) {
+            int west = k ? signed_ms(plan.raDir, x.ms) : 0;
+            int south = k ? signed_ms(plan.decDir, y.ms) : 0;
+            auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+            std::cout << k << " 1 " << star.x - 16 << ' ' << star.y - 16 << ' '
+                      << west << ' ' << south << ' ' << ns << std::endl;
+            continue;
+        }
         std::cout << time << ' ' << star.x << ' ' << star.y << ' ' << offset.x << ' ' << offset.y
                   << ' ' << signed_ms(plan.raDir, plan.raMs) << ' ' << signed_ms(plan.decDir, plan.decMs)
                   << ' ' << signed_ms(plan.raDir, x.ms) << ' ' << signed_ms(plan.decDir, y.ms) << '\n';

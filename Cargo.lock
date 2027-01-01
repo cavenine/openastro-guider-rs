@@ -208,6 +208,9 @@ dependencies = [
 [[package]]
 name = "guider-simulator"
 version = "0.0.0"
+dependencies = [
+ "guider-session",
+]
 
 [[package]]
 name = "guider-stars"

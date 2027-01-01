@@ -54,7 +54,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · MIGRATE-001 | Passed locally · Codex · 2026-12-31 | [Offline synthetic trial](fixtures/migration/README.md) verified selection, independent copies, conversions and four rejection cases. Rust import remains open. |
 | Phase 8 exit | Reviewed · Codex exit8 · 2026-12-31 | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) passed on dfb82b4. [Independent review](phase8-review.md) verified ARA and disconnect behavior. Alpha gaps remain in the [replacement checklist](../STATUS.md#phase-8-daemon-and-client-compatibility). |
 | Phase 9 · SIM-001 | Reviewed · Codex sim_spec · 2026-12-31 | [Independent envelopes](sim-spec-review.md) and [plant checks](../crates/guider-simulator/tests/plant.rs) for the 120-cycle Identity case. |
-| Phase 9 · SIM-002 | In progress · Codex | Compare independently evolving Identity loops under the approved schedule in crates/guider-simulator. |
+| Phase 9 · SIM-002 | Passed locally · Codex · 2026-12-31 | [Closed-loop comparison](fixtures/simulation/README.md) matched all 960 signed pulse pairs. Check the independent verdict before phase exit. |
 
 ## Future investigation
 

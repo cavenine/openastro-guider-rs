@@ -30,6 +30,8 @@ Phase 6 refresh on December 31 local time found four issue timestamp changes. Th
 
 [Phase 8 RPC](rpc-review.md) covers #118 refused calls and #176 exposure while disconnected. The TCP tests exercise client loss (#270) and enable TCP_NODELAY (#175). [HTTP replay](fixtures/http/README.md) tests #259 frame identifiers and repeated image reads (#258). [Guide Insight](fixtures/insight/README.md) covers a fixed Identity replay. Live log changes (#323), log rotation (#326), dynamic profiles and full fork compatibility are still open.
 
+[Phase 9](fixtures/simulation/README.md) refreshed all 378 issue and PR records at the same pin. The comparison exercises the fork’s single-star and Identity kernels. Its injected target step bypasses client dither handling (#358) and its discrete waits cannot establish actual scheduler behavior (#369). Multi-star field motion (#343 and #362) and PEC timing (#353) need their own closed-loop cases.
+
 ## Refresh at phase boundaries
 
 Run `python3 scripts/fork_review.py` with authenticated GitHub CLI access. It compares issue and PR states, update times and main against [the snapshot](fork.json). Review differences, including reopened issues, before refreshing. A newer revision does not invalidate the recorded historical comparison. Keep separate evidence for intentional changes. Compare relevant source, test and changelog changes even if the issue list is unchanged. Keep the last reviewed pin available offline.
