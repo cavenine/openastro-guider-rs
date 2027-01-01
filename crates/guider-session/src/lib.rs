@@ -5,7 +5,7 @@ use Output::*;
 use guider_calibration::run::{Action, Frame as Sample, Run};
 pub use guider_calibration::run::{Direction, Reply, Settings as Calibration};
 pub use guider_core::guidance::{
-    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Vec2,
+    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Star, Vec2,
 };
 use guider_core::guidance::{Controllers, Observation, Primary, Progress, dither};
 
@@ -136,6 +136,13 @@ pub struct Session {
     failures: u8,
 }
 impl Session {
+    /// The latest measurement includes unsuccessful detections for loss telemetry.
+    pub fn measurement(&self) -> Option<Star> {
+        self.tracker.measurement()
+    }
+    pub fn average_distance(&self) -> Option<f64> {
+        self.average
+    }
     pub fn new(config: Config) -> Self {
         Self {
             config,

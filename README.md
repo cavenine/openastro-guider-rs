@@ -32,6 +32,8 @@ Run `cargo test --locked -p guider-session -p guider-recording` for [headless se
 
 Run `cargo test --locked -p guider-alpaca` for [camera, mount, rotator and recovery tests](verification/fixtures/alpaca/README.md). These use a stateful HTTP simulator on loopback.
 
+Run `cargo run --locked -p guider-daemon -- --port 0` for the [read-only loopback endpoint](verification/fixtures/rpc/README.md). The [ARA transport probe](verification/fixtures/ara/README.md) and [active replay](verification/rpc-review.md) run without hardware. Full client setup is still in development.
+
 ## Continuous integration
 
 [Guider verification](https://github.com/cavenine/openastro-guider-rs/actions/workflows/verification.yml) checks pull requests and pushes to main on a single standard Linux runner. Documentation-only updates skip automatic runs. New runs cancel superseded runs on the same ref and event. Routine jobs have an eight-minute timeout and upload no artifacts.

@@ -18,7 +18,9 @@ done
 cp "$work/ara/global.json" "$work/"
 cp verification/fixtures/ara/{Probe.csproj,Program.cs} "$work/probe/"
 daemon="$PWD/target/debug/guider-daemon"
+frames="$PWD/verification/fixtures/session/frames.txt"
 cd "$work/probe"
 dotnet build -c Release -p:GeneratePackageOnBuild=false -p:NuGetAudit=false \
     -p:RestoreSources="$work" -p:EnableSourceLink=false
 dotnet bin/Release/net10.0/Probe.dll "$daemon"
+dotnet bin/Release/net10.0/Probe.dll "$daemon" "$frames"

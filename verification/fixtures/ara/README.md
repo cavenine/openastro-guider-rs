@@ -47,3 +47,26 @@ continues into profile writes and equipment setup, which are outside this
 read-only case. The probe exercises public `SendMessage` and `Disconnect`.
 It does not establish full Ara initialization, overlapping request handling,
 guiding continuity or physical equipment state.
+
+## RPC-002 · Active replay and reconnect
+
+On 2026-12-31 the same command also passed with a second daemon launched
+with `--replay --port 0`. The harness feeds the first four [session frames](../session/frames.txt)
+in order. It waits for the corresponding decision timestamp on stdout before
+advancing. The [session oracle](../session/oracle.md) supplies the expected
+pixel offsets relative to (16,16) and limited pulse durations.
+
+| Frame | Elapsed ms | Observation through Ara |
+|---|---:|---|
+| 1 | 1000 | The idle listener changed to Guiding before any correction. |
+| 2 | 2000 | GuideStep reported (0.4, 0.6) px, West 100 ms and South 120 ms. Disconnect cleared Ara's state. |
+| 3 | 4000 | The daemon processed the frame without a listener. The same Ara instance reopened its socket and received Version first, then reached Guiding before another frame. A separate get_app_state also returned Guiding. |
+| 4 | 6000 | GuideStep reported (2, −2) px, West 300 ms and North 250 ms. Ara disconnected and the daemon exited successfully on stdin EOF. |
+
+The probe checks Ara's typed `PhdEventGuideStep` getters, including the
+negated raw RA distance and negative South duration. It checks frame number,
+mount, offsets, raw and guide distances, directions and signed durations
+exactly at the wire precision. Ara substitutes wall time in its Time setter,
+so elapsed time is checked on the decision stream only. A temporary copy
+expecting North 251 ms instead of 250 ms failed on frame 4 with exit 1.
+These are replayed pulse plans. No equipment participated.

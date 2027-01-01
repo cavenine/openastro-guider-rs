@@ -148,6 +148,7 @@ name = "guider-daemon"
 version = "0.0.0"
 dependencies = [
  "guider-protocol",
+ "guider-session",
  "serde_json",
  "tokio",
 ]
@@ -171,6 +172,7 @@ dependencies = [
 name = "guider-protocol"
 version = "0.0.0"
 dependencies = [
+ "guider-session",
  "serde_json",
 ]
 

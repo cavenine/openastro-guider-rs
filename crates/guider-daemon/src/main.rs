@@ -2,19 +2,20 @@ use guider_protocol::{MAX_LINE, Snapshot, oversized};
 use serde_json::Value;
 use std::{
     io,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::Semaphore,
+    sync::{broadcast, oneshot},
+    task::JoinSet,
 };
 
 fn port(args: &[String]) -> io::Result<u16> {
     let invalid = io::Error::new(
         io::ErrorKind::InvalidInput,
-        "usage: guider-daemon [--port PORT]",
+        "usage: guider-daemon [--replay] [--port PORT]",
     );
     match args {
         [] => Ok(4400),
@@ -23,54 +24,120 @@ fn port(args: &[String]) -> io::Result<u16> {
     }
 }
 
+mod replay;
+fn utc_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+type Update = (Snapshot, Arc<Vec<Value>>);
+struct Hub {
+    host: Arc<str>,
+    current: Mutex<Snapshot>,
+    updates: broadcast::Sender<Update>,
+}
+impl Hub {
+    fn new(host: Arc<str>) -> Self {
+        Self {
+            host,
+            current: Mutex::default(),
+            updates: broadcast::channel(32).0,
+        }
+    }
+    // Snapshot and subscription must cover the same point in the event stream.
+    // No client code, I/O or serialization runs under this lock.
+    fn subscribe(&self) -> (Snapshot, broadcast::Receiver<Update>) {
+        let view = self.current.lock().unwrap();
+        (*view, self.updates.subscribe())
+    }
+    fn publish(&self, next: Snapshot, events: Vec<Value>) {
+        let mut view = self.current.lock().unwrap();
+        *view = next;
+        let _ = self.updates.send((next, Arc::new(events)));
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-    let port = port(&std::env::args().skip(1).collect::<Vec<_>>())?;
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let replay = args.first().is_some_and(|arg| arg == "--replay");
+    let port = port(&args[usize::from(replay)..])?;
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let host: Arc<str> = std::env::var("HOSTNAME")
         .unwrap_or("localhost".into())
         .into();
-    let slots = Arc::new(Semaphore::new(32));
+    let hub = Arc::new(Hub::new(host));
+    let mut clients = JoinSet::new();
     println!("Listening on {}", listener.local_addr()?);
-    let stop = tokio::signal::ctrl_c();
-    tokio::pin!(stop);
-    loop {
-        let (socket, _) = tokio::select! {
-        result=&mut stop=>return result,
-        accepted=listener.accept()=>accepted?,
-        };
-        let Ok(permit) = slots.clone().try_acquire_owned() else {
-            continue;
-        };
-        let host = host.clone();
-        tokio::spawn(async move {
-            let _slot = permit;
-            let _ = client(socket, &host).await;
+    let (end, mut finished) = oneshot::channel();
+    if replay {
+        let hub = hub.clone();
+        std::thread::spawn(move || {
+            let _ = end.send(replay::run(hub));
         });
     }
+    let stop = tokio::signal::ctrl_c();
+    tokio::pin!(stop);
+    let result = loop {
+        let (socket, _) = tokio::select! {
+            result = &mut stop => break result,
+            result = &mut finished, if replay => break result.unwrap(),
+            Some(_) = clients.join_next(), if !clients.is_empty() => continue,
+            accepted = listener.accept() => accepted?,
+        };
+        if clients.len() >= 32 {
+            continue;
+        }
+        let (view, updates) = hub.subscribe();
+        clients.spawn(client(socket, hub.host.clone(), view, updates));
+    };
+    // Stop admitting sockets. Closing the publication channel lets readers
+    // finish their queued updates. A blocked writer cannot delay exit forever.
+    drop(listener);
+    drop(hub);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), clients.join_all()).await;
+    result
 }
 
 async fn send(socket: &mut TcpStream, value: Value) -> io::Result<()> {
     let mut bytes = value.to_string();
     bytes.push_str("\r\n");
-    socket.write_all(bytes.as_bytes()).await
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        socket.write_all(bytes.as_bytes()),
+    )
+    .await?
 }
 
-async fn client(mut socket: TcpStream, host: &str) -> io::Result<()> {
+async fn client(
+    mut socket: TcpStream,
+    host: Arc<str>,
+    mut view: Snapshot,
+    mut updates: broadcast::Receiver<Update>,
+) -> io::Result<()> {
     socket.set_nodelay(true)?;
-    let view = Snapshot::default();
-    let ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    for message in view.catch_up(host, ms) {
+
+    for message in view.catch_up(&host, utc_ms()) {
         send(&mut socket, message).await?;
     }
     let mut buf = [0; MAX_LINE];
     let mut pending = Vec::with_capacity(MAX_LINE);
     let mut draining = false;
     loop {
-        let n = socket.read(&mut buf).await?;
+        let n = tokio::select! {
+            biased;
+            update = updates.recv() => {
+                let Ok((state,events))=update else{return Ok(())};
+                view=state;
+                for message in events.iter(){
+                    send(&mut socket,message.clone()).await?;
+                }
+                continue;
+            }
+            n=socket.read(&mut buf)=>n?,
+        };
         if n == 0 {
             return Ok(());
         }
@@ -94,4 +161,37 @@ async fn client(mut socket: TcpStream, host: &str) -> io::Result<()> {
 #[test]
 fn default_port() {
     assert_eq!(port(&[]).unwrap(), 4400)
+}
+#[tokio::test]
+async fn lagged_client_releases_socket() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let peer = TcpStream::connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let (stream, _) = listener.accept().await.unwrap();
+    let hub = Arc::new(Hub::new("test".into()));
+    let (view, updates) = hub.subscribe();
+    let task = tokio::spawn(client(stream, hub.host.clone(), view, updates));
+    let mut lines = BufReader::new(peer).lines();
+    for expected in ["Version", "AppState"] {
+        let line = lines.next_line().await.unwrap().unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap()["Event"],
+            expected
+        );
+    }
+    // Do not yield. Even an infinitely slow consumer cannot hold up the producer.
+    for _ in 0..33 {
+        hub.publish(
+            Snapshot::default(),
+            vec![serde_json::json!({"Event":"AppState"})],
+        );
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(lines.next_line().await.unwrap().is_none());
 }

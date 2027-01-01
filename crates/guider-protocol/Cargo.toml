@@ -7,3 +7,4 @@ description = "PHD2 compatibility and native API"
 
 [dependencies]
 serde_json = "1"
+guider-session = { path = "../guider-session" }

@@ -1,5 +1,7 @@
 //! PHD2 event server wire format. The caller owns timestamps and session state.
+mod telemetry;
 use serde_json::{Value, json};
+use telemetry::Tracking;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FORK: &str = "openastro-guider";
@@ -8,10 +10,16 @@ pub const MAX_LINE: usize = 1024;
 #[derive(Clone, Copy)]
 pub struct Snapshot {
     pub exposure_ms: u32,
+    tracking: Option<Tracking>,
+    settling: bool,
 }
 impl Default for Snapshot {
     fn default() -> Self {
-        Self { exposure_ms: 1000 }
+        Self {
+            exposure_ms: 1000,
+            tracking: None,
+            settling: false,
+        }
     }
 }
 
@@ -35,9 +43,12 @@ impl Snapshot {
         version["OverlapSupport"] = true.into();
         version["MsgVersion"] = 1.into();
         version["Fork"] = FORK.into();
-        let mut state = event("AppState", host, ms);
-        state["State"] = "Stopped".into();
-        vec![version, state]
+        let mut events = vec![version];
+        if let Some(track) = self.tracking {
+            events.extend(track.catch_up(host, ms));
+        }
+        events.push(self.state_event(host, ms));
+        events
     }
     /// One complete line without terminator. None means notification only.
     pub fn respond(&self, line: &[u8]) -> Option<Value> {
@@ -84,10 +95,12 @@ impl Snapshot {
             "get_version" => {
                 json!({"version":format!("{VERSION}-rs"),"phd_version":VERSION,"phd_subver":"rs","msg_version":1,"overlap_support":true,"fork":FORK})
             }
-            "get_app_state" => json!("Stopped"),
+            "get_app_state" => self.state().into(),
             "get_exposure" => self.exposure_ms.into(),
-            "get_paused" | "get_calibrated" | "get_settling" => false.into(),
-            "get_lock_position" => Value::Null,
+            "get_paused" => false.into(),
+            "get_calibrated" => self.tracking.is_some().into(),
+            "get_settling" => self.settling.into(),
+            "get_lock_position" => json!(self.tracking.map(|t| t.lock)),
             "get_current_equipment" => json!({}),
             "get_connected" => {
                 let params = &req["params"];
@@ -109,3 +122,4 @@ impl Snapshot {
         Some(json!({"jsonrpc":"2.0","result":result,"id":id}))
     }
 }
+pub use telemetry::ReplaySample;

@@ -70,7 +70,7 @@ fn launch() -> (Daemon, String) {
 }
 #[test]
 fn capacity_does_not_evict_listener() {
-    let (_child, addr) = launch();
+    let (child, addr) = launch();
     let addr = addr.as_str();
     let mut listener = client(addr);
     let others: Vec<_> = (0..31).map(|_| client(addr)).collect();
@@ -86,10 +86,11 @@ fn capacity_does_not_evict_listener() {
         .write_all(b"{\"method\":\"get_app_state\",\"id\":1}\n")
         .unwrap();
     assert_eq!(line(&mut listener)["result"], "Stopped");
+    shutdown(child);
 }
 #[test]
 fn separate_command_connections() {
-    let (mut child, addr) = launch();
+    let (child, addr) = launch();
     let addr = addr.as_str();
     let mut listener = client(addr);
     let mut call = client(addr);
@@ -115,6 +116,9 @@ fn separate_command_connections() {
     max.push(b'\n');
     listener.get_mut().write_all(&max).unwrap();
     assert_eq!(line(&mut listener)["id"], 4);
+    shutdown(child);
+}
+fn shutdown(mut child: Daemon) {
     assert!(
         Command::new("kill")
             .args(["-INT", &child.0.id().to_string()])

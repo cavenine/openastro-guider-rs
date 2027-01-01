@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon accepts read-only PHD2 requests on loopback. ARA profile and equipment setup are still missing. No physical equipment has been tested.
 
-**Next up** — Verify that disconnected and slow clients leave active guiding unchanged.
+**Next up** — Check replayed guiding logs with OpenAstro Guide Insight. Full ARA profile setup and device integration remain open.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -49,28 +49,28 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**3193 of 3193 measured Rust lines and 860 of 860 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**3628 of 3628 measured Rust lines and 922 of 922 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot and the read-only daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 3193/3193 · 100% | At least 95% with no regression |
+| Workspace lines | 3628/3628 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
 | [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 388/388 lines · 90/90 branch outcomes · 23 focused tests | Verify observed state and recovery under faults |
-| [Session decisions and replay](verification/fixtures/session/README.md) | 514/514 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
+| [Session decisions and replay](verification/fixtures/session/README.md) | 525/525 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
-| [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
+| [Daemon and protocol](verification/rpc-review.md) | 428/428 lines · 62/62 branch outcomes · 11 focused tests | Verify client isolation, wire behavior and compatibility |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
 | Guide algorithm mutation tests | Prior run caught 51/51 compilable changes · [11/11 targeted Phase 2 changes caught](verification/phase2.md#verification-controls) | Investigate survivors |
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
-The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. The [equipment tests](crates/guider-alpaca/tests/device.rs) use an exclusive worker and a simulated bin-1 monochrome camera. Hardware behavior, closed-loop accuracy and client compatibility remain unmeasured.
+The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. The [equipment tests](crates/guider-alpaca/tests/device.rs) use an exclusive worker and a simulated bin-1 monochrome camera. Hardware behavior, closed-loop accuracy and full client initialization remain unmeasured.
 
 ## Phase checklist
 
@@ -180,7 +180,8 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [ ] **Keep existing clients working.**
   - [ ] Run ARA and AlpacaBridge integration scenarios without changing either client or bridge.
   - [ ] Check JSON-RPC commands, event order, errors, ports and HTTP image endpoints.
-  - [ ] Verify that slow, disconnected and reconnecting clients leave guiding uninterrupted.
+  - [x] Verify [slow, disconnected and reconnecting clients](verification/rpc-review.md) leave guiding decisions unchanged during replay.
+  - [x] Verify the [ARA event listener and read-only calls](verification/fixtures/ara/README.md) against the Rust process.
 - [ ] **Test the proposed drop-in installation.**
   - [ ] Check profile, calibration, dark library and defect map migration on copies.
   - [ ] Check guide logs with OpenAstro Guide Insight.
@@ -234,6 +235,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 8 started. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 7 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421). Keep full frames after star loss and withhold Dec if RA completion is uncertain. | [Independent exit review](verification/phase7-review.md) · [Camera limits](verification/alpaca-camera-review.md) |
 | 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |

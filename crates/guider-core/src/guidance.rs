@@ -3,8 +3,8 @@
 use guider_algorithms::{Hysteresis, resist_switch::ResistSwitch};
 pub use guider_calibration::{Axes, Vec2};
 pub use guider_image::Frame;
-pub use guider_stars::Search;
 use guider_stars::tracking::{Decision, Observation as Detection, Tracker};
+pub use guider_stars::{Search, Star};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DecMode {
@@ -142,15 +142,20 @@ impl Controllers {
 /// The measured primary remains the next search seed even after a dither.
 /// Only accepted detections can update that seed.
 pub struct Primary {
+    last: Option<Star>,
     search: Search,
     tracker: Tracker,
     seed: Vec2,
 }
 impl Primary {
+    pub fn measurement(&self) -> Option<Star> {
+        self.last
+    }
     pub fn new(search: Search, seed: Vec2) -> Self {
         Self {
             search,
             seed,
+            last: None,
             tracker: Tracker::default(),
         }
     }
@@ -161,6 +166,7 @@ impl Primary {
             self.seed.0.round() as i32,
             self.seed.1.round() as i32,
         );
+        self.last = Some(star);
         let decision = self.tracker.update(Detection {
             star,
             time_ms: now,
