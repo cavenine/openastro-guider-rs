@@ -762,3 +762,78 @@ fn supervised_stop_and_restart() {
         }
     }
 }
+
+#[test]
+fn supervised_dither_recovery() {
+    use guider_session::Vec2;
+    let (f, mut c, mut t) = camera(33, 33);
+    let (scope, mut m, _) = mount();
+    let mut cfg = Config::reference();
+    cfg.settle.hold_ms = 900;
+    cfg.settle.timeout_ms = 6000;
+    let mut s = Session::new(cfg);
+    let mut w = Worker::new(Some(TRACK));
+    f.lock().scene[16][16] = 2500;
+    scope.lock().calls.clear();
+    let mut events = s.step(t.ms, Input::Guide);
+    for expected in [
+        Output::GuidingStarted,
+        Output::Settling(true, 0),
+        Output::SettleDone(true, 2, 0),
+    ] {
+        (events, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &events);
+        assert!(events.contains(&expected), "{events:?}");
+    }
+    let shift = Vec2(-1., 0.);
+    let dither = s.step(t.ms, Input::Dither(shift, 1.));
+    assert_eq!(dither, [Output::Dithered(shift), Output::SettleBegin]);
+    let pending = events.pop().unwrap();
+    events.extend(dither);
+    events.push(pending);
+    let (correction, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &events);
+    assert!(correction.contains(&Output::Settling(true, 0)));
+    assert_eq!(
+        correction.last(),
+        Some(&Output::Pulse(5, Direction::West, 250))
+    );
+    let (next, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &correction);
+    assert_eq!(
+        next,
+        [Output::StepDone(Reply::Observed), Output::Capture(6, 1000)]
+    );
+    f.lock().scene[16][16] = 0;
+    let (lost, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &next);
+    assert_eq!(f.lock().props["numx"], 5);
+    assert_eq!(
+        lost,
+        [
+            Output::StarLost,
+            Output::Settling(false, 0),
+            Output::Capture(7, 1000)
+        ]
+    );
+    f.lock().scene[15][16] = 2500;
+    let (found, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &lost);
+    assert_eq!(f.lock().props["numx"], 33);
+    assert!(found.starts_with(&[Output::Recovered, Output::Settling(true, 0)]));
+    let (settled, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &found);
+    assert_eq!(settled.first(), Some(&Output::SettleDone(true, 4, 1)));
+    assert_eq!(settled.last(), Some(&Output::Capture(9, 1000)));
+    assert_eq!(s.step(t.ms, Input::Stop), [Output::Cancel(9)]);
+    let camera_calls = f.lock().calls.len();
+    t.cancel = Some(t.ms);
+    let (stopped, _) = run(&mut s, &mut w, &mut t, &mut c, &mut m, &settled);
+    assert_eq!(stopped, [Output::LoopStopped, Output::GuidingStopped]);
+    assert_eq!(f.lock().calls.len(), camera_calls);
+    assert_eq!(
+        scope.lock().calls,
+        [
+            "GET canpulseguide",
+            "GET slewing",
+            "GET ispulseguiding",
+            "PUT pulseguide",
+            "pulse 3 250",
+            "GET ispulseguiding"
+        ]
+    );
+}

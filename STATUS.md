@@ -48,6 +48,7 @@
 - [x] **Offline shadow comparison** · [Phase 10 review](verification/shadow-offline-review.md) — The isolated observer matched 120 synthetic frames and rejected five previously ambiguous records.
 - [x] **Simulated daemon capture** · [Full C++ trial](verification/shadow-daemon-review.md) — Rust matched 14 frames and all four guiding pulses after offline replay.
 - [x] **Concurrent simulation** · [Observer review](verification/shadow-concurrent-review.md) — C++ kept guiding while Rust was suspended. Rust matched all 14 frames after restart.
+- [x] **Supervised imaging rehearsal** · [Phase 11 simulation](verification/supervised-imaging.md) — Tested stop, restart and recovery during a dither with loopback equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
 - [ ] **General availability** · [Phase 12](#phase-12-production-adoption) — Production replacement and rollback have been demonstrated.
@@ -65,7 +66,7 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 391/391 lines · 96/96 branch outcomes · 25 focused tests | Verify observed state and recovery under faults |
+| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 391/391 lines · 96/96 branch outcomes · 26 focused tests | Verify observed state and recovery under faults |
 | [Session decisions and replay](verification/fixtures/session/README.md) | 525/525 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
@@ -236,6 +237,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [x] **Rehearse cancellation on simulated equipment.**
   - [x] Verify [stop before each mount request](verification/trial-stop-review.md) and suppress Dec after uncertain RA delivery.
   - [x] Reject restart while a correction is outstanding and ignore its late duplicate.
+- [x] **Rehearse a dither with simulated star loss.**
+  - [x] Verify [direction, full-frame recovery and a fresh settling interval](verification/trial-dither-review.md).
+  - [x] Cancel the next exposure before any camera request.
 - [ ] **Prepare a supervised trial.**
   - [ ] Confirm operator authorization, exclusive control, stop procedure and fallback.
   - [ ] Check calibration, pulse direction and star recovery on the test setup.
