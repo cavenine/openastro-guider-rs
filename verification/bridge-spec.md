@@ -36,3 +36,14 @@ python3 verification/fixtures/bridge/run.py
 Linux x86_64 with cached nlohmann_json 3.11.3 built all 104 steps. Three executions passed one Rust test each in 4.29 s, 4.28 s and 4.25 s. A separate check found all three reported listening sockets at 127.0.0.1 in `/proc/net/tcp` and none listening after cleanup. Substituting `/bin/true` in a temporary launcher check failed before launch because the wrapper symbols were absent. The sibling remained clean.
 
 This verifies the successful adapter path only. The simulated camera pattern is independent of mount motion. Closed-loop guiding, real devices, other drivers, failure recovery and C++ or Python coverage remain outside this result.
+
+## ALPHA-001 · Static guide star
+
+With the same pinned source and CMake configuration, build the second target and test the input independently.
+
+```sh
+cmake --build target/bridge-probe --target alpha_server --parallel 4
+python3 -B verification/fixtures/bridge/alpha.py --check
+```
+
+The [CMake hook](fixtures/bridge/loopback.cmake) stages a private copy of the test factories, changes the fake sensor to 33 × 33 and places a single 2500-count pixel at (16, 16) on a zero background. The fake logs direction and duration after accepting a pulse. The original production Bridge code and original test target stay unchanged. The [launcher](fixtures/bridge/alpha.py) checks all pixels of two 200 ms exposures and two accepted requests in order, East 120 ms then West 121 ms. The original 8 × 6 target failed at the first exposure as expected. This static scene cannot verify mount response.

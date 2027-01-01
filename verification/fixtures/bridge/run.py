@@ -16,14 +16,14 @@ SERVER = TARGET / "bridge-probe" / "fake_conformu_server"
 
 
 @contextmanager
-def simulated_device(kind):
+def simulated_device(kind, server=SERVER, env=None):
     with tempfile.TemporaryDirectory(dir=TARGET) as work:
         log = Path(work) / "server.log"
         # Bridge requires a positive port. The linked wrapper binds port zero instead.
         with log.open("wb") as output:
             proc = subprocess.Popen(
-                [SERVER, "1", "remotealpaca", kind, "fake_http_client.h"],
-                cwd=work, stdout=output, stderr=subprocess.STDOUT,
+                [server, "1", "remotealpaca", kind, "fake_http_client.h"],
+                cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT,
             )
         try:
             deadline = time.monotonic() + 10
@@ -62,11 +62,15 @@ def register(kind, port):
         client.close()
 
 
-def main():
-    symbols = subprocess.check_output(["nm", SERVER], text=True).splitlines()
+def check_loopback(server):
+    symbols = subprocess.check_output(["nm", server], text=True).splitlines()
     for symbol in ("__wrap_bind", "__wrap_listen"):
         if not any(line.endswith(" T " + symbol) for line in symbols):
             raise RuntimeError("Refusing to launch an unrestricted server")
+
+
+def main():
+    check_loopback(SERVER)
     with ExitStack() as stack:
         env = os.environ.copy()
         if not shutil.which("cargo"):
