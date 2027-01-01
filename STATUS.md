@@ -2,9 +2,9 @@
 
 **Updated January 1, 2027 · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. ARA now drives a [simulated guiding session](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) through Rust and AlpacaBridge. The trial uses a fixed star and calibration. No physical equipment has been tested.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. ARA now drives a [simulated guiding session](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) through Rust and AlpacaBridge. The trial uses a fixed star and calibration. [ARA’s full tuning wizard](verification/ara-wizard-review.md) still needs measured calibration and assistant support. No physical equipment has been tested.
 
-**Next up** — Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
+**Next up** — Use the [field checklist](verification/field-night.md) with C++ during normal imaging. Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -200,6 +200,10 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
   - [x] [Guide through ARA and AlpacaBridge](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) with unchanged client and Bridge production code and a custom fake star.
   - [x] Verify [early stop, pulse interruption, reconnect and shutdown](verification/alpha-review.md#reassessment-after-corrections).
   - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.
+- [ ] **Run [Get guiding ready](verification/ara-wizard-review.md) through unchanged ARA.**
+  - [ ] Measure mount response after forced recalibration and verify no-motion failure, cancellation and reconnect.
+  - [ ] Verify drift measurement, backlash, recommendations and the guided check with a simulated clock.
+  - [ ] Confirm settings restoration and the shorter repeat-night path.
 - [ ] **Test the proposed drop-in installation.**
   - [x] Check [offline migration on synthetic copies](verification/fixtures/migration/README.md) of profiles, calibration, dark library and defect map.
   - [ ] Load migrated settings and assets in Rust and compare calibrated measurements with C++.
