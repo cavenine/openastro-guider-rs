@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Verify the passive Rust observer against isolated C++ captures. Field data remains outstanding. Alpha still requires a complete session driven by ARA through AlpacaBridge.
+**Next up** — Test the observation path in a disposable daemon build with simulated equipment. Field data remains outstanding. Alpha still requires a complete session driven by ARA through AlpacaBridge.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -45,6 +45,7 @@
 - [x] **Client integration** · [Phase 8 review](verification/phase8-review.md) — ARA configured the simulator and independently followed replay across disconnect.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [x] **Closed-loop simulation** · [Phase 9](#phase-9-closed-loop-simulation) — [Identity guiding](verification/phase9-review.md) matched the fork across eight simulated sessions.
+- [x] **Offline shadow comparison** · [Phase 10 review](verification/shadow-offline-review.md) — The isolated observer matched 120 synthetic frames and rejected five previously ambiguous records.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
 - [ ] **General availability** · [Phase 12](#phase-12-production-adoption) — Production replacement and rollback have been demonstrated.
@@ -53,11 +54,11 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**4007 of 4007 measured Rust lines and 978 of 978 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup and the closed-loop model. These counts exclude Python, C++ and test drivers.
+**4147 of 4147 measured Rust lines and 1022 of 1022 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulator setup the closed-loop model and passive comparison. These counts exclude Python, C++ and test drivers.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 4007/4007 · 100% | At least 95% with no regression |
+| Workspace lines | 4147/4147 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
@@ -70,6 +71,7 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Daemon and protocol](verification/rpc-review.md) | 754/754 lines · 108/108 branch outcomes · 18 focused tests | Verify client isolation, wire behavior and compatibility |
 | [Closed-loop simulator](verification/fixtures/simulation/README.md) | 53/53 lines · 10/10 branch outcomes · 960 matching pulse pairs | Match the fork and satisfy independent performance limits |
+| [Passive observer](verification/fixtures/shadow/README.md) | 140/140 lines · 44/44 branch outcomes · five process tests | Compare complete captures and reject ambiguous records |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
 | Guide algorithm mutation tests | Prior run caught 51/51 compilable changes · [11/11 targeted Phase 2 changes caught](verification/phase2.md#verification-controls) | Investigate survivors |
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
@@ -215,7 +217,8 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 - [ ] **Isolate the Rust observer.**
   - [x] Verify the [bounded capture queue](verification/fixtures/shadow/pressure.cpp) with a stalled reader and concurrent delivery.
   - [x] Match [six isolated C++ observations](verification/fixtures/shadow/README.md), including signed pulses before and after limits.
-  - [ ] Verify it cannot issue physical commands or delay the active guider.
+  - [x] Verify [OS restrictions, replay and restart](verification/shadow-offline-review.md) on x86-64 Linux.
+  - [ ] Verify isolation and dispatch timing with the production guider.
   - [ ] Feed both engines the same observations and command timeline.
 - [ ] **Explain field differences.**
   - [ ] Turn the first unexplained difference in each session into a reproducible case.
@@ -249,6 +252,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 |---|---|---|
 | 2026-12-31 | Phase 8 started. [Read-only CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) passed. Keep the endpoint on loopback and drain queued events at replay exit. | [Replay and client checks](verification/rpc-review.md) |
 | 2026-12-31 | Phase 8 passed [hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53084088530) and independent review for ARA integration and disconnect handling. Keep C++ for imaging until end-to-end control and migration work in Rust. | [Exit review](verification/phase8-review.md) · [Service trial](verification/fixtures/package/README.md) |
+| 2026-12-31 | The Phase 10 offline comparison passed. A GuideStep can omit failed pulses. Require paired frames and pre-dispatch requests before judging field parity. | [Source review](verification/shadow-source-review.md) · [Offline recheck](verification/shadow-offline-review.md) |
 | 2026-12-31 | Phase 9 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53085348812). Preserve this schedule as a regression case and keep active equipment control with C++. | [Independent limits](verification/sim-spec-review.md) · [Exit review](verification/phase9-review.md) |
 | 2026-12-31 | Phase 7 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53081266421). Keep full frames after star loss and withhold Dec if RA completion is uncertain. | [Independent exit review](verification/phase7-review.md) · [Camera limits](verification/alpaca-camera-review.md) |
 | 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |

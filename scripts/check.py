@@ -16,9 +16,10 @@ for args in (
     ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
     ["cargo", "test", "--workspace", "--locked"],
     [sys.executable, "scripts/baseline.py"],
+    [sys.executable, "verification/fixtures/shadow/capture.py", "--boundary"],
 ):
     print("+", *args, flush=True)
     result = subprocess.run(args)
     if result.returncode:
         sys.exit(result.returncode)
-print("Workspace and reference checks passed. Guide algorithms, Guiding Assistant, image, star, calibration, session and simulated Alpaca tests passed locally.")
+print("Workspace and reference checks passed. Guide algorithms, Guiding Assistant, image, star, calibration, session, simulated Alpaca, closed-loop and passive observer tests passed locally.")

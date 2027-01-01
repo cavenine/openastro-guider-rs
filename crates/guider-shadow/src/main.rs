@@ -11,6 +11,7 @@ use std::time::Instant;
 struct Header {
     format: String,
     profile: String,
+    frames: u32,
     size: [u32; 2],
     lock: [f64; 2],
     exposure_ms: u32,
@@ -52,12 +53,15 @@ fn line(input: &mut impl BufRead, frame: u64) -> Result<String, Value> {
 fn compare(mut input: impl BufRead) -> Result<Value, Value> {
     let header: Header =
         serde_json::from_str(&line(&mut input, 0)?).map_err(|_| invalid(0, "header"))?;
+    let fixture = header.profile == "SESSION-001";
+    let frames = if fixture { 6 } else { header.frames };
     let settings = Config::reference();
     let angles = settings.axes.radians();
     let rates = settings.axes.px_per_ms();
     let expected = Header {
         format: "shadow-1".into(),
-        profile: "SESSION-001".into(),
+        profile: if fixture { "SESSION-001" } else { "Identity" }.into(),
+        frames,
         size: [33, 33],
         lock: [settings.seed.0, settings.seed.1],
         exposure_ms: settings.exposure_ms,
@@ -65,7 +69,7 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
         px_per_ms: [rates.0, rates.1],
         limits_ms: [settings.policy.ra_ms, settings.policy.dec_ms],
     };
-    if header != expected {
+    if frames == 0 || header != expected {
         return Err(invalid(0, "unsupported settings"));
     }
     let schedule = [1000, 2000, 4000, 6000, 8000, 9000];
@@ -76,6 +80,7 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
     let mut lost = 0;
     let mut pulses = 0;
     let mut n = 0;
+    let mut last = 0;
     loop {
         n += 1;
         let Some(Output::Capture(id, _)) = out.last() else {
@@ -83,7 +88,8 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
         };
         let row = line(&mut input, n)?;
         if let Ok(end) = serde_json::from_str::<End>(&row) {
-            if n != 7 || end.end != n - 1 || !matches!(input.fill_buf(), Ok([])) {
+            if n != u64::from(frames) + 1 || end.end != n - 1 || !matches!(input.fill_buf(), Ok([]))
+            {
                 return Err(invalid(n, "bad end"));
             }
             return Ok(
@@ -91,10 +97,15 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
             );
         }
         let s: Sample = serde_json::from_str(&row).map_err(|_| invalid(n, "frame schema"))?;
-        if s.frame != n || schedule.get(n as usize - 1) != Some(&s.ready_ms) {
+        let on_time = if fixture {
+            schedule.get(n as usize - 1) == Some(&s.ready_ms)
+        } else {
+            s.ready_ms.saturating_sub(last) >= u64::from(settings.exposure_ms)
+        };
+        if s.frame != n || n > u64::from(frames) || !on_time {
             return Err(invalid(n, "sequence or time"));
         }
-        let mut last = s.ready_ms;
+        last = s.ready_ms;
         let image = Frame::new(33, 33, s.pixels, 65535).map_err(|_| invalid(n, "geometry"))?;
         let start = Instant::now();
         out = session.step(last, Input::Image(*id, image));
@@ -147,7 +158,9 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
                 (None, None) => continue,
                 (None, Some(_)) | (Some(_), None) => return Err(invalid(n, "completion mismatch")),
                 (Some((id, _)), Some(t)) => {
-                    if t != last + u64::from(ms.unsigned_abs()) {
+                    let elapsed = t.saturating_sub(last);
+                    let duration = u64::from(ms.unsigned_abs());
+                    if elapsed < duration || (fixture && elapsed != duration) {
                         return Err(invalid(n, "completion time"));
                     }
                     out = session.step(t, Input::Move(id, Reply::Observed));

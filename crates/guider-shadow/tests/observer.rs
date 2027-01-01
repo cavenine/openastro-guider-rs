@@ -109,6 +109,44 @@ fn reject_ambiguous_and_short_captures() {
         a.push(json!({"end":1}));
     });
     edit("incomplete", |a| a[1]["ready_ms"] = json!(1));
+    edit("incomplete", |a| {
+        let r = &a[1];
+        a[1] = json!([
+            r["frame"],
+            r["ready_ms"],
+            r["centroid"],
+            r["requested_ms"],
+            r["pulse_ms"],
+            r["complete_ms"],
+            r["pixels"]
+        ]);
+    });
     edit("incomplete", |a| a[7] = json!([6]));
     edit("incomplete", |a| a[2]["complete_ms"] = json!([2101, 2221]));
+}
+
+fn stream(rows: &mut [Value]) {
+    rows[0]["profile"] = json!("Identity");
+    rows[0]["frames"] = json!(6);
+    rows[6]["ready_ms"] = json!(9800);
+    rows[2]["complete_ms"] = json!([2101, 2222]);
+}
+#[test]
+fn variable_cadence() {
+    let result = edit("match", |a| stream(a));
+    assert_eq!(result["frames"], 6);
+    for (row, key, value) in [
+        (0, "frames", json!(0)),
+        (0, "frames", json!(7)),
+        (0, "frames", json!(5)),
+        (1, "ready_ms", json!(999)),
+        (2, "complete_ms", json!([2099, 2222])),
+        (6, "ready_ms", json!(9000)),
+        (3, "ready_ms", json!(2210)),
+    ] {
+        edit("incomplete", |a| {
+            stream(a);
+            a[row][key] = value;
+        });
+    }
 }

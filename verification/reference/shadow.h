@@ -6,7 +6,7 @@
 // Consumer for the six-frame synthetic case only. No formatting or I/O runs
 // during the guiding loop. The two serial completion times are simulated.
 inline void export_shadow(Tap& tap) {
-    std::cout << R"({"format":"shadow-1","profile":"SESSION-001","size":[33,33],"lock":[16,16],"exposure_ms":1000,"angle_rad":[0,1.5707963267948966],"px_per_ms":[0.004,0.005],"limits_ms":[300,250]})" << '\n';
+    std::cout << R"({"format":"shadow-1","profile":"SESSION-001","frames":6,"size":[33,33],"lock":[16,16],"exposure_ms":1000,"angle_rad":[0,1.5707963267948966],"px_per_ms":[0.004,0.005],"limits_ms":[300,250]})" << '\n';
     Observation row;
     while (tap.take(row)) {
         std::cout << R"({"frame":)" << row.number << R"(,"ready_ms":)" << row.ready_ms << R"(,"centroid":)";

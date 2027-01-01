@@ -58,7 +58,9 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 9 exit | Reviewed · Codex review9 · 2026-12-31 | [Independent integer replay](phase9-review.md) confirmed all eight trajectories. Workspace and both local coverage gates passed. [CI on b8a90c9](https://github.com/cavenine/openastro-guider-rs/actions/runs/53085348812) passed the workspace and all 12 deliberate mismatch and recovery checks. |
 | Phase 10 · SHADOW-001/002 | Passed locally · Codex · 2026-12-31 | [Capture and pressure checks](fixtures/shadow/README.md) paired six frames with C++ decisions and bounded copying under reader stalls. |
 | Phase 10 · SHADOW-003–005 | Passed locally · Codex · 2026-12-31 | [Replay and comparison](fixtures/shadow/README.md) detect a changed pre-limit request at frame 4. [Source review](shadow-source-review.md) found no eligible field trace. |
-| Phase 10 · SHADOW-006 | In progress · Codex | Test OS confinement, stalled and restarted readers, variable-cadence captures and independent re-verification. |
+| Phase 10 · SHADOW-006 | Reviewed · 2026-12-31 | [Independent recheck](shadow-offline-review.md) verified rejection of five false matches, 120 generated frames, 204 pulses and isolated restart. |
+| Phase 10 · SHADOW-007 | Ready | Verify capture in a disposable C++ daemon with simulated gear before field use. Compare dispatch behavior through reader failures. |
+| Phase 10 · SHADOW-008 | Awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
 
 ## Future investigation
 
