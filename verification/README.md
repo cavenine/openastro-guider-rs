@@ -50,7 +50,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 8 · Read-only daemon | Passed · 2026-12-31 | [Hosted verification](https://github.com/cavenine/openastro-guider-rs/actions/runs/53083348730) on `354277e`, workspace checks, both coverage gates and 11 negative controls. |
 | Phase 8 · BRIDGE-001 | Reviewed · 2026-12-31 | [Isolated AlpacaBridge integration](bridge-spec.md) checked connection readback, 48 exact pixels, W250, mechanical angle and disconnect. |
 | Phase 8 · RPC-003 | Reviewed · 2026-12-31 | [Public ARA Connect](ara-connect-spec.md) with independent readbacks of the volatile simulator settings. |
-| Phase 8 · PACKAGE-001 | Ready | Build and extract isolated Linux trial packages. Verify executable startup, replay and transport on x86-64 and emulated ARM64. |
+| Phase 8 · PACKAGE-001 | Passed locally · 2026-12-31 | [Service trial](fixtures/package/README.md) checked native amd64, emulated arm64 and pinned C++ rollback. |
+| Phase 8 · MIGRATE-001 | In progress · Codex | Verify profile and asset preservation on synthetic copies. |
 
 ## Future investigation
 

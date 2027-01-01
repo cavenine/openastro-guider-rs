@@ -1,0 +1,102 @@
+"""Extract both trial packages and exercise a reversible switch on one port."""
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+TARGET = ROOT / "target"
+LEGACY = TARGET / "p8legacy/build/phd2.bin"
+
+
+def available():
+    with socket.socket() as first, socket.socket() as second:
+        first.bind(("127.0.0.1", 0))
+        port = first.getsockname()[1]
+        second.bind(("127.0.0.1", port + 3680))
+        return port
+
+
+def probe(port, process=None):
+    for _ in range(150):
+        if process and process.poll() is not None:
+            raise RuntimeError("reference exited early")
+        try:
+            client = socket.create_connection(("127.0.0.1", port), timeout=3)
+            break
+        except ConnectionRefusedError:
+            time.sleep(.05)
+    else:
+        raise TimeoutError(port)
+    with client, client.makefile("rb") as stream:
+        version = json.loads(stream.readline())
+        assert version["Event"] == "Version", version
+        for method, expected in [("get_app_state", "Stopped"), ("get_connected", False)]:
+            client.sendall(json.dumps(dict(id=1, method=method)).encode() + b"\r\n")
+            while "id" not in (reply := json.loads(stream.readline())):
+                pass
+            assert reply["result"] == expected, reply
+        return version["PHDVersion"]
+
+
+def legacy(home, port):
+    env = dict(HOME=str(home), XDG_CONFIG_HOME=str(home), XDG_DATA_HOME=str(home),
+               TMPDIR=str(home), LD_PRELOAD=str(home / "local.so"), PATH="/usr/bin:/bin")
+    with sp.Popen([LEGACY, "-i", str(port - 4399)], cwd=home, env=env,
+                  stdout=sp.DEVNULL) as child:
+        try:
+            return probe(port, child)
+        finally:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except sp.TimeoutExpired:
+                child.kill()
+
+
+def trial(home, port, arch, prefix):
+    root = home / arch
+    deb = TARGET / f"packages/openastro-guider-rs_{arch}.deb"
+    assert sp.check_output(["dpkg-deb", "-f", deb, "Architecture"], text=True).strip() == arch
+    sp.check_call(["dpkg-deb", "-x", deb, root])
+    unit = "openastro-guider-rs.service"
+    definition = (root / "usr/lib/systemd/system" / unit).read_text()
+    command = next(s.split("=", 1)[1] for s in definition.splitlines() if s.startswith("ExecStart="))
+    binary = root / command.lstrip("/")
+    staged = root / unit
+    staged.write_text(definition.replace(command, str(binary)))
+    sp.check_call(["systemd-analyze", "verify", staged])
+    name = f"guider-trial-{home.name}-{arch}"
+    args = [*prefix, binary]
+    sp.check_call(["systemd-run", "--user", "--collect", "--unit", name,
+                   "-p", "KillSignal=SIGINT", "-p", "NoNewPrivileges=yes",
+                   *args, "--port", str(port)])
+    try:
+        print(arch, probe(port))
+    finally:
+        sp.check_call(["systemctl", "--user", "stop", name])
+    output = sp.check_output([*args, "--replay", "--port", "0"], timeout=15,
+                             input=(HERE.parent / "session/frames.txt").read_bytes())
+    rows = output.splitlines()[1:]
+    assert len(rows) == 6 and b"West, 100" in rows[1] and b"StarLost" in rows[-1]
+    return rows
+
+
+if __name__ == "__main__":
+    qemu = shutil.which("qemu-aarch64") or TARGET / "phase8-tools/qemu/usr/bin/qemu-aarch64"
+    with tempfile.TemporaryDirectory() as temp:
+        home = Path(temp)
+        port = available()
+        sp.check_call(["cc", "-shared", "-fPIC", HERE / "local.c", "-o", home / "local.so", "-ldl"])
+        before = legacy(home, port)
+        print("reference", before)
+        native = trial(home, port, "amd64", [])
+        emulated = trial(home, port, "arm64", [qemu])
+        assert native == emulated
+        assert legacy(home, port) == before
+        print("Matching replay and successful C++ rollback")

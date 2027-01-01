@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenAstro Guider RS loopback trial
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/openastro-guider-rs
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+KillSignal=SIGINT
+Restart=on-failure
