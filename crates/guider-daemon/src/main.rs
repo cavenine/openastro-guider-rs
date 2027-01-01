@@ -15,7 +15,7 @@ use tokio::{
 fn port(args: &[String]) -> io::Result<u16> {
     let invalid = io::Error::new(
         io::ErrorKind::InvalidInput,
-        "usage: guider-daemon [--replay] [--port PORT] [--guide-log NEW_PATH]",
+        "usage: guider-daemon [--replay | --simulator] [--port PORT] [--guide-log NEW_PATH]",
     );
     match args {
         [] => Ok(4400),
@@ -99,7 +99,9 @@ async fn skip_unavailable_port_pairs() {
 async fn main() -> io::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let replay = args.first().is_some_and(|arg| arg == "--replay");
-    let flags = &args[usize::from(replay)..];
+    let simulator = args.first().is_some_and(|s| s == "--simulator");
+    let setup = simulator.then(|| Arc::new(Mutex::new(guider_protocol::Setup::default())));
+    let flags = &args[usize::from(replay || simulator)..];
     let (flags, path) = match flags {
         [options @ .., flag, path] if flag == "--guide-log" && replay => (options, Some(path)),
         _ => (flags, None),
@@ -146,7 +148,13 @@ async fn main() -> io::Result<()> {
             continue;
         }
         let (view, updates) = hub.subscribe();
-        clients.spawn(client(socket, hub.host.clone(), view, updates));
+        clients.spawn(client(
+            socket,
+            hub.host.clone(),
+            view,
+            updates,
+            setup.clone(),
+        ));
     };
     // Stop admitting sockets. Closing the publication channel lets readers
     // finish their queued updates. A blocked writer cannot delay exit forever.
@@ -175,6 +183,7 @@ async fn client(
     host: Arc<str>,
     mut view: Snapshot,
     mut updates: broadcast::Receiver<Update>,
+    setup: Option<Arc<Mutex<guider_protocol::Setup>>>,
 ) -> io::Result<()> {
     socket.set_nodelay(true)?;
 
@@ -202,7 +211,11 @@ async fn client(
         }
         for &byte in &buf[..n] {
             if byte == b'\n' {
-                if !draining && let Some(response) = view.respond(&pending) {
+                let request = || {
+                    let mut state = setup.as_ref().map(|s| s.lock().unwrap());
+                    view.dispatch(&pending, state.as_deref_mut())
+                };
+                if !draining && let Some(response) = request() {
                     send(&mut socket, response).await?;
                 }
                 pending.clear();
@@ -231,7 +244,7 @@ async fn lagged_client_releases_socket() {
     let (stream, _) = listener.accept().await.unwrap();
     let hub = Arc::new(Hub::new("test".into()));
     let (view, updates) = hub.subscribe();
-    let task = tokio::spawn(client(stream, hub.host.clone(), view, updates));
+    let task = tokio::spawn(client(stream, hub.host.clone(), view, updates, None));
     let mut lines = BufReader::new(peer).lines();
     for expected in ["Version", "AppState"] {
         let line = lines.next_line().await.unwrap().unwrap();

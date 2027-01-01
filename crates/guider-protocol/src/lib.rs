@@ -1,6 +1,8 @@
 //! PHD2 event server wire format. The caller owns timestamps and session state.
+mod setup;
 mod telemetry;
 use serde_json::{Value, json};
+pub use setup::Setup;
 use telemetry::Tracking;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -52,6 +54,9 @@ impl Snapshot {
     }
     /// One complete line without terminator. None means notification only.
     pub fn respond(&self, line: &[u8]) -> Option<Value> {
+        self.dispatch(line, None)
+    }
+    pub fn dispatch(&self, line: &[u8], mut setup: Option<&mut Setup>) -> Option<Value> {
         let invalid = |message| Some(error(&Value::Null, -32600, message));
         match serde_json::from_slice::<Value>(line) {
             Ok(Value::Array(batch)) => {
@@ -61,14 +66,17 @@ impl Snapshot {
                 if batch.len() > 100 {
                     return invalid("batch request exceeds 100 calls");
                 }
-                let replies: Vec<_> = batch.iter().filter_map(|r| self.call(r)).collect();
+                let replies: Vec<_> = batch
+                    .iter()
+                    .filter_map(|r| self.call(r, setup.as_deref_mut()))
+                    .collect();
                 (!replies.is_empty()).then_some(Value::Array(replies))
             }
-            Ok(obj @ Value::Object(_)) => self.call(&obj),
+            Ok(obj @ Value::Object(_)) => self.call(&obj, setup),
             _ => Some(error(&Value::Null, -32700, "invalid JSON request")),
         }
     }
-    fn call(&self, req: &Value) -> Option<Value> {
+    fn call(&self, req: &Value, mut setup: Option<&mut Setup>) -> Option<Value> {
         let id = &req["id"];
         if !req.is_object() {
             return Some(error(
@@ -89,7 +97,13 @@ impl Snapshot {
                 "invalid params - params must be an array or object",
             ));
         }
-        // A read-only notification has no side effects and no response.
+        // Valid notifications still apply settings. Only their reply is suppressed.
+        if let Some(result) = setup
+            .as_deref_mut()
+            .and_then(|s| s.handle(method, &req["params"], id))
+        {
+            return req.get("id").map(|_| result);
+        }
         req.get("id")?;
         let result = match method {
             "get_version" => {
@@ -102,21 +116,10 @@ impl Snapshot {
             "get_settling" => self.settling.into(),
             "get_lock_position" => json!(self.tracking.map(|t| t.lock)),
             "get_current_equipment" => json!({}),
-            "get_connected" => {
-                let params = &req["params"];
-                if let Some(device) = params.get("device").or_else(|| params.get(0))
-                    && !["all", "camera", "mount", "rotator"]
-                        .iter()
-                        .any(|v| v.eq_ignore_ascii_case(device.as_str().unwrap_or_default()))
-                {
-                    return Some(error(
-                        id,
-                        -32602,
-                        r#"device must be "all", "camera", "mount" or "rotator""#,
-                    ));
-                }
-                false.into()
-            }
+            "get_connected" => match setup::connected(&req["params"], setup.as_deref()) {
+                Ok(value) => value,
+                Err(message) => return Some(error(id, -32602, message)),
+            },
             _ => return Some(error(id, -32601, "method not found")),
         };
         Some(json!({"jsonrpc":"2.0","result":result,"id":id}))

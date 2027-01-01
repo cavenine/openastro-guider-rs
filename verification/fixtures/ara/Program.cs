@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.Sockets;
+using System.Text.Json;
 using System.Threading.Channels;
 using OpenAstroAra.Equipment.Equipment.MyGuider.PHD2.PhdEvents;
 using System.Net;
@@ -6,8 +8,9 @@ using System.Reflection;
 using OpenAstroAra.Equipment.Equipment.MyGuider.PHD2;
 using OpenAstroAra.Profile.Interfaces;
 
-bool replay = args.Length == 2;
-using var daemon = Process.Start(new ProcessStartInfo(args[0], replay ? "--replay --port 0" : "--port 0") {
+bool simulator = args.Length == 2 && args[1] == "--simulator";
+bool replay = args.Length == 2 && !simulator;
+using var daemon = Process.Start(new ProcessStartInfo(args[0], replay ? "--replay --port 0" : simulator ? "--simulator --port 0" : "--port 0") {
     RedirectStandardInput = replay,
     RedirectStandardOutput = true,
     UseShellExecute = false
@@ -29,8 +32,16 @@ async Task Probe() {
         || !ushort.TryParse(startup[prefix.Length..], out var port) || port == 0)
         throw new Exception($"Expected {prefix}<port>, got {startup ?? "EOF"}");
 
-    Profile.Port = port;
+    Profile.Settings = new OpenAstroAra.Profile.GuiderSettings {
+        PHD2ServerHost = "127.0.0.1", PHD2ServerPort = port, PHD2ProfileId = 1,
+        RAAggressiveness = 0, DecAggressiveness = 0, MinimumMove = 0, DecMinimumMove = 0,
+        GuideExposureMs = 2000, DecGuideMode = "north", GuideCameraGain = 37
+    };
     using var client = new PHD2Guider(DispatchProxy.Create<IProfileService, Profile>());
+    if (simulator) {
+        await ConnectSimulator(client, port);
+        return;
+    }
     var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
     var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     client.PropertyChanged += (_, change) => {
@@ -135,6 +146,53 @@ async Task Probe() {
     Check("daemon exited", false, daemon.HasExited);
 }
 
+static async Task ConnectSimulator(PHD2Guider client, int port) {
+    // Use independent sockets so readbacks cannot come from Ara's settings or cache.
+    async Task<JsonElement> Read(string method) {
+        using var socket = new TcpClient();
+        await socket.ConnectAsync(IPAddress.Loopback, port);
+        using var stream = socket.GetStream();
+        using var reader = new StreamReader(stream);
+        using var writer = new StreamWriter(stream) { AutoFlush = true };
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new { method, id = 1 }));
+        while (await reader.ReadLineAsync() is string line) {
+            using var doc = JsonDocument.Parse(line);
+            var message = doc.RootElement;
+            if (message.TryGetProperty("Event", out _)) continue;
+            if (message.GetProperty("id").GetInt32() != 1 || !message.TryGetProperty("result", out var result))
+                throw new Exception($"{method}: expected successful reply, got {line}");
+            return result.Clone();
+        }
+        throw new Exception($"{method}: unexpected EOF");
+    }
+
+    Check("initial equipment", false, (await Read("get_connected")).GetBoolean());
+    Check("initial exposure (ms)", 1000, (await Read("get_exposure")).GetInt32());
+    Check("initial Dec mode", "Auto", (await Read("get_dec_guide_mode")).GetString());
+    Check("initial gain (%)", 0, (await Read("get_camera_gain")).GetProperty("Gain").GetInt32());
+    Check("Connect", true, await client.Connect(CancellationToken.None));
+    Check("Ara connected", true, client.Connected);
+    Check("Ara fork", "openastro-guider", client.GuiderFork);
+    Check("Ara version", "0.0.0-rs", client.GuiderVersion);
+    Check("selected profile", ((int?)1, "Simulator"), (client.SelectedProfile?.Id, client.SelectedProfile?.Name));
+    Check("listed profiles", "1 Simulator", string.Join(",", client.ProfilesSnapshot.Select(p => $"{p.Id} {p.Name}")));
+    Check("rejected engine settings", 0, client.LastPushNotApplied.Count);
+    Check("Ara pixel scale", 1.5, client.PixelScale);
+    Check("Ara shift enabled", false, client.ShiftEnabled);
+    Check("equipment", true, (await Read("get_connected")).GetBoolean());
+    Check("exposure (ms)", 2000, (await Read("get_exposure")).GetInt32());
+    Check("Dec mode", "North", (await Read("get_dec_guide_mode")).GetString());
+    var gain = await Read("get_camera_gain");
+    Check("gain (%)", (true, 37), (gain.GetProperty("HasGainControl").GetBoolean(), gain.GetProperty("Gain").GetInt32()));
+    Check("lock shift", false, (await Read("get_lock_shift_params")).GetProperty("enabled").GetBoolean());
+    var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    client.PHD2ConnectionLost += (_, _) => disconnected.TrySetResult();
+    client.Disconnect();
+    await disconnected.Task;
+    Check("Ara connected after disconnect", false, client.Connected);
+    Check("equipment after Ara disconnect", true, (await Read("get_connected")).GetBoolean());
+}
+
 static void Check<T>(string label, T expected, T actual) {
     if (!Equals(expected, actual))
         throw new Exception($"{label}: expected {expected}, got {actual}");
@@ -142,11 +200,12 @@ static void Check<T>(string label, T expected, T actual) {
 }
 
 public class Profile : DispatchProxy {
-    public static int Port;
+    public static IGuiderSettings Settings;
     protected override object Invoke(MethodInfo method, object[] args) => method.Name switch {
         "get_ActiveProfile" => Create<IProfile, Profile>(),
-        "get_GuiderSettings" => Create<IGuiderSettings, Profile>(),
-        "get_PHD2ServerPort" => Port,
+        "get_GuiderSettings" => Settings,
+        "get_Id" => Guid.Empty,
+        "get_Name" => "Test",
         _ => throw new NotSupportedException(method.Name)
     };
 }

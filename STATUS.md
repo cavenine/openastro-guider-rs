@@ -2,9 +2,9 @@
 
 **Updated December 31, 2026 · Phase 8 in progress**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon accepts read-only PHD2 requests on loopback. ARA profile and equipment setup are still missing. No physical equipment has been tested.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. ARA can configure the in-memory simulator on loopback. The daemon cannot yet drive a live guiding session from ARA. No physical equipment has been tested.
 
-**Next up** — Check Linux trial packages, ARA profile setup and equipment integration with AlpacaBridge.
+**Next up** — Check Linux trial packages, rollback and migration on copies.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -180,7 +180,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 - [ ] **Keep existing clients working.**
   - [x] Verify the [AlpacaBridge camera, telescope and rotator](verification/bridge-spec.md) with the Rust device adapters.
-  - [ ] Verify ARA profile initialization and simulator configuration.
+  - [x] Verify [ARA profile initialization and simulator configuration](verification/ara-connect-spec.md).
   - [ ] Guide through ARA and AlpacaBridge together without changing either client or bridge.
   - [x] Check [read-only RPCs and event order](verification/fixtures/rpc/README.md), errors, ports and [replay image endpoints](verification/fixtures/http/README.md).
   - [ ] Verify commands that change equipment, session state and stored profiles, including asynchronous completion and saved captures.

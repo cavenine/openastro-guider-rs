@@ -51,8 +51,9 @@ impl Drop for Daemon {
         let _ = self.0.wait();
     }
 }
-fn launch() -> (Daemon, String) {
+fn launch(args: &[&str]) -> (Daemon, String) {
     let child = Command::new(DAEMON)
+        .args(args)
         .args(["--port", "0"])
         .env("HOSTNAME", "testbox")
         .stdout(Stdio::piped())
@@ -71,7 +72,7 @@ fn launch() -> (Daemon, String) {
 }
 #[test]
 fn capacity_does_not_evict_listener() {
-    let (child, addr) = launch();
+    let (child, addr) = launch(&[]);
     let addr = addr.as_str();
     let mut listener = client(addr);
     let others: Vec<_> = (0..31).map(|_| client(addr)).collect();
@@ -91,7 +92,7 @@ fn capacity_does_not_evict_listener() {
 }
 #[test]
 fn separate_command_connections() {
-    let (child, addr) = launch();
+    let (child, addr) = launch(&[]);
     let addr = addr.as_str();
     let mut listener = client(addr);
     let mut call = client(addr);
@@ -128,4 +129,21 @@ fn shutdown(mut child: Daemon) {
             .success()
     );
     assert!(child.0.wait().unwrap().success());
+}
+
+#[test]
+fn simulator_persists_across_command_connections() {
+    let (daemon, addr) = launch(&["--simulator"]);
+    let mut a = client(&addr);
+    a.get_mut()
+        .write_all(b"{\"method\":\"set_connected\",\"params\":[true,\"all\"],\"id\":1}\n")
+        .unwrap();
+    assert_eq!(line(&mut a)["result"], 0);
+    drop(a);
+    let mut b = client(&addr);
+    b.get_mut()
+        .write_all(b"{\"method\":\"get_connected\",\"params\":[\"ALL\"],\"id\":2}\n")
+        .unwrap();
+    assert_eq!(line(&mut b)["result"], true);
+    shutdown(daemon);
 }

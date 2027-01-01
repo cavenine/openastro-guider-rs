@@ -70,3 +70,9 @@ exactly at the wire precision. Ara substitutes wall time in its Time setter,
 so elapsed time is checked on the decision stream only. A temporary copy
 expecting North 251 ms instead of 250 ms failed on frame 4 with exit 1.
 These are replayed pulse plans. No equipment participated.
+
+## Public Connect on the built-in simulator
+
+Run `bash verification/fixtures/ara/run.sh --simulator` to include a third,
+separate process. This case uses Ara's public initialization path. See the
+[profile, setup sequence and readback checks](../../ara-connect-spec.md).
