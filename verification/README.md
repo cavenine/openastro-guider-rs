@@ -36,6 +36,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 6 · PEC-005 gap | Passed locally · 2026-12-31 | [Gear midpoint regression](../crates/guider-algorithms/src/predictive_pec/tests.rs) changed the first dark prediction at 5401 s from 1374.99 px to zero. Keep PEC out of session control pending grid, fit subset and signed dither checks. |
 | Phase 6 · SESSION-001 | Passed locally · 2026-12-31 | [Reference inputs](fixtures/session/oracle.md), [controller and settling probes](session-spec.md) and [pulse limits](session-pulses.md). |
 | Phase 6 · SESSION-002 | Reviewed · 2026-12-31 | [18 session tests and corrections](session-review.md), including calibration, full pause, pulse order, cancellation and stop. |
+| Phase 6 · RC51 | Reviewed · 2026-12-31 | [Five historical sessions](rc51-review.md) pinned all threshold, missing and in-flight observations. Reproduce separately with the local fork pin. |
 | Phase 6 · SESSION-003 | Claimed · Codex · 2026-12-31 | Capture timeline inputs and compare decisions in guider-recording. Review the RC51 historical log separately. |
 
 ## Future investigation
