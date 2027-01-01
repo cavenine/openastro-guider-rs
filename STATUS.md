@@ -1,14 +1,14 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 5 complete · Phase 6 in progress**
+**Updated December 31, 2026 · Phase 6 complete · Phase 7 next**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust passed the reviewed controller, image, star and calibration tests. Six simulated calibrations matched the C++ pulse sequences and terminal results. The daemon cannot guide a telescope yet.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can replay a headless session from supplied frames, commands and device replies. It also matched the reviewed controller decisions in five historical logs. The daemon still lacks equipment and client connections.
 
-**Next up** — Replay a guiding session without a UI. Check cancellation, event order, pulse limits and recovery after stale exposures.
+**Next up** — Connect simulated Alpaca equipment. Verify the camera, mount and rotator responses, delayed completions and reconnect behavior.
 
-**Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Earlier tests predate the newer defect noise floor, assistant advice and PEC gap changes.
+**Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
-**Before field use** — [Shorter interruptions can cause excessive predictions](verification/phase2-review.md). Reset after interrupted tracking and enforce pulse limits in the session layer. Physical dither direction, exposure timing and the Guiding Assistant gap policy still need evidence.
+**Before field use** — [Interruption tests](verification/session-review.md) verified controller resets and pulse limits under replay. Keep predictive guiding disabled until the remaining estimator differences are resolved. Physical dither direction, camera timing and actual pulse delivery still need evidence.
 
 ## Contents
 
@@ -38,7 +38,7 @@
 - [x] **Image processing** · [Phase 3](#phase-3-image-processing) — [Independent review](verification/phase3-review.md) verified the reference corpus.
 - [x] **Star tracking** · [Phase 4](#phase-4-star-detection-and-tracking) — [Field motion](verification/phase4-review.md) verified on simulated shifts.
 - [x] **Calibration** · [Phase 5](#phase-5-calibration) — [Six simulated runs and independent checks](verification/fixtures/calibration/README.md).
-- [ ] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
+- [x] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
@@ -48,15 +48,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**2288 of 2288 measured Rust lines and 600 of 600 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**2805 of 2805 measured Rust lines and 770 of 770 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 2288/2288 · 100% | At least 95% with no regression |
+| Workspace lines | 2805/2805 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
-| [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
+| [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
+| [Session decisions and replay](verification/fixtures/session/README.md) | 514/514 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
@@ -67,7 +68,7 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
-The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. State transitions, equipment recovery and API compatibility remain unmeasured.
+The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. Equipment recovery and API compatibility remain unmeasured.
 
 ## Phase checklist
 
@@ -149,15 +150,15 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 6. Guiding state machine
 
-**In progress** — Replay a complete guiding session without a UI or physical equipment.
+**Complete · December 31, 2026** — [Independent approval](verification/phase6-review.md) covers 27 synthetic inputs and 51 ordered outputs. The five real logs include offsets and pulse records but lack camera frames. Seven planned pulses have zero duration in the logs. Their delivery is unknown.
 
 - [x] **Coordinate a session.**
   - [x] Cover [capture, guiding](verification/session-review.md), pause, dithering, settling and stop.
   - [x] Exercise [star recovery, delayed completions](crates/guider-session/tests/session.rs) and cancellation.
   - [x] [Reset stale predictions](verification/session-review.md) before resuming interrupted tracking and verify pulse limits.
-- [ ] **Replay recorded sessions deterministically.**
-  - [ ] Supply recorded frames, timestamps, commands and device results.
-  - [ ] Compare events and requested pulses in order. Review every decision difference.
+- [x] **Replay recorded sessions deterministically.**
+  - [x] Supply [frames, timestamps, commands and device results](verification/fixtures/session/README.md).
+  - [x] Compare [events and pulses](verification/phase6-review.md) in order. Review [each log difference](verification/rc51-review.md).
 
 ### Phase 7. Equipment and Alpaca
 
@@ -231,6 +232,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 6 passed locally. Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |
 | 2026-12-31 | Phase 4 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510). The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
 | 2026-12-31 | Phase 3 passed locally and in CI. All 12 image tests passed and the defect selection regression was independently verified. | [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53061390482) · [Corpus](verification/fixtures/image/README.md) · [Exit review](verification/phase3-review.md) |

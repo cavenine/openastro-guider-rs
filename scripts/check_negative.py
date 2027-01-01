@@ -95,3 +95,10 @@ if __name__ == "__main__":
 
         check(work, "fixtures/calibration/axes.csv", ["axes", "reviewed_axes"],
               "CAL-001 row 1 expected 3 got -", change_axis)
+
+        def change_dispatch(rows):
+            rows[3] = rows[3].replace("W100@3", "W101@3")
+
+        check(work, "fixtures/session/timeline.csv", ["timeline", "recorded_timeline"],
+              "SESSION-003 at 2000 expected tracking:0 plan:100:120:100:120 W101@3 got tracking:0 plan:100:120:100:120 W100@3",
+              change_dispatch)

@@ -37,11 +37,13 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 6 · SESSION-001 | Passed locally · 2026-12-31 | [Reference inputs](fixtures/session/oracle.md), [controller and settling probes](session-spec.md) and [pulse limits](session-pulses.md). |
 | Phase 6 · SESSION-002 | Reviewed · 2026-12-31 | [18 session tests and corrections](session-review.md), including calibration, full pause, pulse order, cancellation and stop. |
 | Phase 6 · RC51 | Reviewed · 2026-12-31 | [Five historical sessions](rc51-review.md) pinned all threshold, missing and in-flight observations. Reproduce separately with the local fork pin. |
-| Phase 6 · SESSION-003 | Claimed · Codex · 2026-12-31 | Capture timeline inputs and compare decisions in guider-recording. Review the RC51 historical log separately. |
+| Phase 6 · SESSION-003 | Reviewed · 2026-12-31 | [Capture and replay](fixtures/session/README.md) verified 51 ordered events and requests. |
+| Phase 6 exit | Passed locally · 2026-12-31 | [Independent approval](phase6-review.md), workspace checks, nine negative controls and both coverage gates passed. |
+| Phase 7 · ALPACA-001 | Ready | Establish a stateful simulated camera contract. Verify acquisition, dimensions, transient errors, abort, stale replies and full-frame recovery after a cropped exposure. Review [fork equipment cases](fork-review.md) before implementation. |
 
 ## Future investigation
 
-**Predictive PEC** · [Shorter interruptions can produce large predictions](phase2-review.md). In Phase 6 reset on interrupted tracking and verify pulse limits. Keep [physical quadrature, dither sign and forecast timing](fixtures/predictive-pec/spec-review.md) open for specialist review against calibration and timing measurements.
+**Predictive PEC** · [Shorter interruptions can produce large predictions](phase2-review.md). Phase 6 tested controller resets, pulse limits and the 5400 s PEC gap guard. Keep predictive control disabled pending the other PEC-005 differences. Keep [physical quadrature, dither sign and forecast timing](fixtures/predictive-pec/spec-review.md) open for specialist review against calibration and timing measurements.
 
 **Kalman filtering** · After the parity baseline, test whether a [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter) can estimate guide-star position and drift under noisy measurements and missing exposures. Compare with Hysteresis under identical simulated motion, latency and disturbances. Measure true field error, settling time and pulse activity. Review the model assumptions independently before adopting it. This experiment does not block Phase 1.
 

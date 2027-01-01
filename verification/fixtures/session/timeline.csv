@@ -1,0 +1,28 @@
+ms,input,expected
+0,guide,c1
+1000,f1,start begin c2
+2000,f2,tracking:0 plan:100:120:100:120 W100@3
+2300,ok3,S120@4
+2500,ok4,done c5
+4000,f3,settled:2:0 plan:-200:-120:-200:-120 E200@6
+4200,ok6,N120@7
+4350,ok7,done c8
+6000,f4,plan:500:-400:300:-250 W300@9
+6300,ok9,N250@10
+6550,ok10,done c11
+8000,f5,plan:-400:360:-300:250 E300@12
+8300,ok12,S250@13
+8550,ok13,done c14
+9000,f6,lost c15
+10000,f1,recovered plan:0:0:0:0 c16
+10100,dither,shift:1:0 begin
+11100,f7,tracking:0 plan:0:0:0:0 c17
+12100,drop17,lost dropped:1000 c18
+13100,f7,settled:3:1 plan:0:0:0:0 c19
+13200,pause,paused
+14100,f7,
+14200,resume,resumed c20
+15200,f2,plan:-150:120:-150:120 E150@21
+15250,stop,cancel21 loop_end
+15350,ok21,done stopped
+15400,ok21,
