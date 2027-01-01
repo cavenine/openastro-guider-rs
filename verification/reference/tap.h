@@ -11,7 +11,7 @@ struct Observation {
     std::array<unsigned short, 33 * 33> pixels;
     bool found;
     double x, y;
-    int west_ms, south_ms;
+    int west_ms, south_ms, requested_ra, requested_dec;
 };
 
 class Tap {

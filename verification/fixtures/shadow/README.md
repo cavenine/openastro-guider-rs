@@ -15,3 +15,16 @@ The [pressure probe](pressure.cpp) failed to compile before the tap existed. A s
 The last output line gives a new mode-0600 NDJSON path under ignored verification/replay/local. Keep observations local. The synthetic profile fixes Identity, a 33 × 33 frame, seed and initial lock (16,16), radius 4, 1000 ms exposure, orthogonal calibration in radians, positive px/ms rates and RA/Dec caps of 300/250 ms. Remaining settings follow Config::reference. The first record names the format and profile and repeats these geometry and calibration values.
 
 Frame numbers start at one and never reset within a file. Time is monotonic milliseconds from session start. Pixels are unsigned 16-bit counts in row order. The centroid is local x,y in pixels or null on loss. Signed integer pulse durations use positive West and South. Completion timestamps are absolute, with null for an idle axis. A terminal count distinguishes clean completion from silent tail loss. Missing rows, unsupported configuration, incomplete moves or truncated input invalidate the comparison. Real capture will need explicit equipment results, input transitions and configuration changes before accepting other session types.
+
+## SHADOW-003–005 · Replay and first divergence
+
+```sh
+cargo test --locked -p guider-shadow
+cargo run --locked -p guider-shadow < verification/fixtures/shadow/session.ndjson
+```
+
+The first attempt found no guider-shadow package. The [observer](../../../crates/guider-shadow/src/main.rs) now consumes a recording from standard input. It produces a single JSON verdict on standard output. The [six-frame example](session.ndjson) matched five detections, one lost frame and eight pulses. The reported maximum in nanoseconds times only the Rust image step. Processing has no equipment side effects. Build this package separately so the session worker feature stays off.
+
+Require exact signed requests before limiting and exact emitted direction and duration after limiting. Require the SESSION-001 centroid tolerance of 10⁻¹² px per axis. Null denotes loss. A difference reports the first frame, time, field, expected value and observed Rust value. Missing or ambiguous evidence returns incomplete. Both exit unsuccessfully. Keep the prefix through that frame to explain the divergence. Do not send private pixels to a shared issue tracker.
+
+The reader accepts JSON objects terminated by LF up to 8192 bytes each. SESSION-001 has exactly six known timestamps. Its final blank at 9000 ms arrives 450 ms after the simulated last completion. That fixture cannot establish exposure scheduling. The [first review](../../shadow-review.md) exposed false matches for ambiguous and shortened inputs. The [regressions](../../../crates/guider-shadow/tests/observer.rs) now challenge duplicate settings, malformed records, wrong sequence or time, shifted centroid, reversed direction and missing completion. The negative control changes the frame 4 request from 500 to 300 ms while leaving the limited pulse unchanged.

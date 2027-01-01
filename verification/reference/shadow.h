@@ -14,6 +14,7 @@ inline void export_shadow(Tap& tap) {
             std::cout << '[' << row.x << ',' << row.y << ']';
         else
             std::cout << "null";
+        std::cout << R"(,"requested_ms":[)" << row.requested_ra << "," << row.requested_dec << "]";
         std::cout << R"(,"pulse_ms":[)" << row.west_ms << ',' << row.south_ms << R"(],"complete_ms":[)";
         int t = row.ready_ms;
         bool first = true;

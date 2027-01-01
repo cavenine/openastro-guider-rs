@@ -214,6 +214,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 - [ ] **Isolate the Rust observer.**
   - [x] Verify the [bounded capture queue](verification/fixtures/shadow/pressure.cpp) with a stalled reader and concurrent delivery.
+  - [x] Match [six isolated C++ observations](verification/fixtures/shadow/README.md), including signed pulses before and after limits.
   - [ ] Verify it cannot issue physical commands or delay the active guider.
   - [ ] Feed both engines the same observations and command timeline.
 - [ ] **Explain field differences.**

@@ -57,7 +57,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 9 · SIM-002 | Passed locally · Codex · 2026-12-31 | [Closed-loop comparison](fixtures/simulation/README.md) matched all 960 signed pulse pairs. |
 | Phase 9 exit | Reviewed · Codex review9 · 2026-12-31 | [Independent integer replay](phase9-review.md) confirmed all eight trajectories. Workspace and both local coverage gates passed. [CI on b8a90c9](https://github.com/cavenine/openastro-guider-rs/actions/runs/53085348812) passed the workspace and all 12 deliberate mismatch and recovery checks. |
 | Phase 10 · SHADOW-001/002 | Passed locally · Codex · 2026-12-31 | [Capture and pressure checks](fixtures/shadow/README.md) paired six frames with C++ decisions and bounded copying under reader stalls. |
-| Phase 10 · SHADOW-003–006 | In progress · Codex | Replay captures with no actuator access, report divergences and verify failure isolation. |
+| Phase 10 · SHADOW-003–005 | Passed locally · Codex · 2026-12-31 | [Replay and comparison](fixtures/shadow/README.md) detect a changed pre-limit request at frame 4. [Source review](shadow-source-review.md) found no eligible field trace. |
+| Phase 10 · SHADOW-006 | In progress · Codex | Test OS confinement, stalled and restarted readers, variable-cadence captures and independent re-verification. |
 
 ## Future investigation
 

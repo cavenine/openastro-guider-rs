@@ -35,6 +35,7 @@ def capture(directory):
             assert row["centroid"] == list(map(float, fields[1:3]))
             expected = list(map(int, fields[-2:])) if n > 1 else [0, 0]
             assert row["pulse_ms"] == expected
+            assert row["requested_ms"] == (list(map(int, fields[5:7])) if n > 1 else [0, 0])
     return data
 
 

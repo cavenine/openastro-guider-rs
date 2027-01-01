@@ -9,4 +9,8 @@ description = "Equipment orchestration and timing"
 guider-core = { path = "../guider-core" }
 guider-calibration = { path = "../guider-calibration" }
 guider-image = { path = "../guider-image" }
-guider-equipment = { path = "../guider-equipment" }
+guider-equipment = { path = "../guider-equipment", optional = true }
+
+[features]
+default = ["worker"]
+worker = ["dep:guider-equipment"]

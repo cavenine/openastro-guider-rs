@@ -509,4 +509,5 @@ impl Session {
         out.push(Pulse(self.id, dir, ms));
     }
 }
+#[cfg(feature = "worker")]
 pub mod equipment;

@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
             if (star.found || !(std::cin >> std::ws).eof())
                 return 3;
             if (shadow) {
-                tap.offer({6, time, pixels, false, 0, 0, 0, 0});
+                tap.offer({6, time, pixels, false, 0, 0, 0, 0, 0, 0});
                 export_shadow(tap);
             }
             return 0;
@@ -84,7 +84,9 @@ int main(int argc, char** argv) {
             int west = k ? signed_ms(plan.raDir, x.ms) : 0;
             int south = k ? signed_ms(plan.decDir, y.ms) : 0;
             if (shadow) {
-                tap.offer({unsigned(k+1), time, pixels, true, star.x, star.y, west, south});
+                tap.offer({unsigned(k+1), time, pixels, true, star.x, star.y, west, south,
+                           k ? signed_ms(plan.raDir, plan.raMs) : 0,
+                           k ? signed_ms(plan.decDir, plan.decMs) : 0});
                 continue;
             }
             auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();

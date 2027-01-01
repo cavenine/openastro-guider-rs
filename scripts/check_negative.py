@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def check(work, fixture, test, diagnostic, change):
     path = work / "verification" / fixture
     original = path.read_bytes()
-    if path.suffix == ".csv":
+    if path.suffix in (".csv", ".ndjson"):
         changed = original.decode().splitlines()
         change(changed)
         path.write_text("\n".join(changed) + "\n")
@@ -120,3 +120,11 @@ if __name__ == "__main__":
 
         check(work, "fixtures/simulation/pulses.csv", ["feedback", "closed_loop"],
               "SIM-002 seed 7 cycle 35 expected 7,35,-12,-2 got 7,35,12,-2", change_pulse)
+
+        def change_shadow(rows):
+            sample = json.loads(rows[4])
+            sample["requested_ms"][0] = 300
+            rows[4] = json.dumps(sample)
+
+        check(work, "fixtures/shadow/session.ndjson", ["observer", "recorded_session"],
+              '"field":"requested_ms","frame":4', change_shadow)

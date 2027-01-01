@@ -1,0 +1,11 @@
+[package]
+name = "guider-shadow"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Passive comparison of synchronized observation streams"
+
+[dependencies]
+guider-session = { path = "../guider-session", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
