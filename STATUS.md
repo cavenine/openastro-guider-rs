@@ -4,7 +4,7 @@
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. All seven Rust guide algorithms passed their reviewed scenarios locally. Predictive PEC tracked a changing period through nine simulated hours at three cadences. Rust also passed all ten reference images, including two real CCD crops. The daemon cannot guide a telescope yet.
 
-**Next up** — Check loss, recovery and field motion against the newer fork.
+**Next up** — Check field motion against the newer fork.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Earlier tests predate the newer defect noise floor, assistant advice and PEC gap changes.
 
@@ -46,16 +46,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**1191 of 1191 measured Rust lines and 252 of 252 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**1285 of 1285 measured Rust lines and 286 of 286 measured branch outcomes executed.** This covers seven guide algorithms, initial image processing and star tracking, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 1191/1191 · 100% | At least 95% with no regression |
+| Workspace lines | 1285/1285 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 294/294 lines · 54/54 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Star measurements](verification/fixtures/stars/README.md) | 277/277 lines · 90/90 branch outcomes | All measured lines and reviewed outputs |
+| [Star measurements](verification/fixtures/stars/README.md) | 371/371 lines · 124/124 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
 | [Placeholder daemon](crates/guider-daemon/tests/startup.rs) | 4/4 lines · startup refuses to run | Replace with operational tests when implemented |
@@ -126,9 +126,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 **In progress** — Measure movement accurately even when reported tracking error looks small.
 
-- [ ] **Find and follow individual stars.**
+- [x] **Find and follow individual stars.**
   - [x] Validate [position, brightness, saturation and rejection of empty sky](verification/fixtures/stars/implementation-review.md).
-  - [ ] Exercise star loss and recovery near frame edges.
+  - [x] Exercise [star loss and recovery near frame edges](crates/guider-stars/tests/tracking.rs).
 - [ ] **Verify multi-star accuracy.**
   - [ ] Compare single-star and multi-star estimates against known field motion.
   - [ ] Check true displacement and mean lock offset alongside reported tracking error.

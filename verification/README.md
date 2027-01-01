@@ -24,8 +24,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 3 exit | Passed · 2026-12-31 | [Independent approval](phase3-review.md) covers all ten cases. Workspace checks, six deliberate mismatches and both coverage gates passed locally. [Hosted checks](https://github.com/cavenine/openastro-guider-rs/actions/runs/53061390482) passed the workspace, reference and mismatch checks on `25411b4`. |
 | Fork review | Triaged · 2026-12-31 | [Open and closed issues](fork-review.md) mapped. Recheck GA-002 (#344, #345, #352, #354), PEC-005 (#353) and IMG-004 (#351 noise floor) before those features are integrated. |
 | Phase 4 · STAR-001 | Reviewed locally · 2026-12-31 | [18 single-star comparisons](fixtures/stars/README.md) including #355, clipped sky and raw saturation. |
-| Phase 4 · STAR-002 | Claimed · Codex · 2026-12-31 | Verify [cloud, jump and loss behavior](fixtures/stars/tracking-review.md) in guider-stars. |
-| Phase 4 · STAR-003 | Ready | Verify multi-star offsets against known field motion and the #343 correction. |
+| Phase 4 · STAR-002 | Passed locally · 2026-12-31 | Tested [cloud, jump and loss behavior](fixtures/stars/tracking-review.md) in guider-stars. |
+| Phase 4 · STAR-003 | Claimed · Codex · 2026-12-31 | Verify multi-star offsets against known field motion and the #343 correction. |
 
 ## Future investigation
 
