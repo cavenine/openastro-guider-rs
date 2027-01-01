@@ -1,10 +1,10 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 7 in progress**
+**Updated December 31, 2026 · Phase 7 complete · Phase 8 next**
 
-**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can replay a headless session from supplied frames, commands and device replies. It also matched the reviewed controller decisions in five historical logs. The daemon still lacks equipment and client connections.
+**Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can guide against simulated Alpaca equipment over HTTP and recover a star outside a previous crop. The daemon still lacks a working client interface. No physical equipment has been tested.
 
-**Next up** — Connect simulated Alpaca equipment. Verify the camera, mount and rotator responses, delayed completions and reconnect behavior.
+**Next up** — Define the PHD2 JSON-RPC conversations needed by existing clients, then exercise the daemon with ARA and disconnected clients.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -39,6 +39,7 @@
 - [x] **Star tracking** · [Phase 4](#phase-4-star-detection-and-tracking) — [Field motion](verification/phase4-review.md) verified on simulated shifts.
 - [x] **Calibration** · [Phase 5](#phase-5-calibration) — [Six simulated runs and independent checks](verification/fixtures/calibration/README.md).
 - [x] **Guiding engine** · [Phase 6](#phase-6-guiding-state-machine) — Rust makes reviewed guiding decisions from recorded sessions.
+- [x] **Simulated equipment** · [Phase 7](#phase-7-equipment-and-alpaca) — [Independent review](verification/phase7-review.md) verified failure handling over loopback HTTP.
 - [ ] **Alpha** · [Phase 8](#phase-8-daemon-and-client-compatibility) — First candidate for a drop-in trial with existing clients and simulated equipment.
 - [ ] **Field validation** · [Phase 10](#phase-10-shadow-deployment) — Rust observes live sessions while C++ retains exclusive control.
 - [ ] **Beta** · [Phase 11](#phase-11-supervised-imaging) — Rust has guided real equipment under supervision.
@@ -48,15 +49,16 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**2805 of 2805 measured Rust lines and 770 of 770 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
+**3193 of 3193 measured Rust lines and 860 of 860 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot and the placeholder daemon. Most of the guider remains unimplemented.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 2805/2805 · 100% | At least 95% with no regression |
+| Workspace lines | 3193/3193 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
 | [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
+| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 388/388 lines · 90/90 branch outcomes · 23 focused tests | Verify observed state and recovery under faults |
 | [Session decisions and replay](verification/fixtures/session/README.md) | 514/514 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
 | [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
 | [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
@@ -68,7 +70,7 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
 | Guiding Assistant fuzzing | 10,000 generated inputs, no failure | [Window invariants](docs/coverage.md#extended-checks) |
 
-The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. Equipment recovery and API compatibility remain unmeasured.
+The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered lines and five missed branch outcomes. Both now pass locally. [Session tests](crates/guider-session/tests/session.rs) exercise selected transitions. The [equipment tests](crates/guider-alpaca/tests/device.rs) use an exclusive worker and a simulated bin-1 monochrome camera. Hardware behavior, closed-loop accuracy and client compatibility remain unmeasured.
 
 ## Phase checklist
 
@@ -162,7 +164,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 7. Equipment and Alpaca
 
-**In progress** — Operate simulated equipment through the same ASCOM Alpaca interface used in the field.
+**Complete · December 31, 2026** — The [loopback simulator](verification/fixtures/alpaca/README.md) verified camera, mount and rotator behavior over ASCOM Alpaca. Recovery requires a new frame. A driver that mislabels old pixels as current can still defeat this check.
 
 - [x] **Exercise equipment operations.**
   - [x] Connect a [simulated camera, mount and rotator](verification/fixtures/alpaca/README.md) without vendor libraries.
@@ -232,6 +234,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2026-12-31 | Phase 7 passed locally. Keep full frames after star loss and withhold Dec if RA completion is uncertain. | [Independent exit review](verification/phase7-review.md) · [Camera limits](verification/alpaca-camera-review.md) |
 | 2026-12-31 | Phase 6 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53079662488). Retain the verified exceptions for the five historical logs. | [Session replay](verification/phase6-review.md) · [RC51 comparison](verification/rc51-review.md) |
 | 2026-12-31 | Phase 5 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53068835418). Require evidence of mechanical motion before rotating saved axes. | [Compatibility decisions](verification/fixtures/calibration/README.md#compatibility-decisions-and-remaining-work) · [Exit review](verification/phase5-review.md) |
 | 2026-12-31 | Phase 4 passed locally and in [CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53065215510). The newer fork is the reference for star tracking. Earlier phases have follow-ups. | [Fork review](verification/fork-review.md) · [Recovery](verification/fixtures/stars/tracking-verdict.md) · [Field motion](verification/phase4-review.md) |
