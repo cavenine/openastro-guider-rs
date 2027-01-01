@@ -36,3 +36,14 @@ pub trait Camera: Device {
     /// Return sensor coordinates with unobserved pixels cleared. None means full.
     fn capture(&mut self, time: &mut dyn Clock, ms: u32, crop: Option<Region>) -> Result<Frame>;
 }
+pub use guider_calibration::{
+    adjust::Rotation,
+    run::{Direction, Reply},
+};
+pub trait Mount: Device {
+    /// Observed means idle after the requested interval. Only frames show motion.
+    fn pulse(&mut self, time: &mut dyn Clock, direction: Direction, ms: u32) -> Reply;
+}
+pub trait Rotator: Device {
+    fn rotation(&mut self, profile_reverse: bool) -> Rotation;
+}

@@ -101,3 +101,6 @@ impl Endpoint {
 fn wait(time: &mut dyn Clock, ms: u64) -> Result<()> {
     time.wait(ms).then_some(()).ok_or(Error::Cancelled)
 }
+
+mod gear;
+pub use gear::*;

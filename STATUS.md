@@ -164,9 +164,9 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 **In progress** — Operate simulated equipment through the same ASCOM Alpaca interface used in the field.
 
-- [ ] **Exercise equipment operations.**
-  - [ ] Connect a simulated camera, mount and rotator without vendor libraries.
-  - [ ] Confirm commanded state against observed device responses.
+- [x] **Exercise equipment operations.**
+  - [x] Connect a [simulated camera, mount and rotator](verification/fixtures/alpaca/README.md) without vendor libraries.
+  - [x] Confirm commanded state against [observed device responses](crates/guider-alpaca/tests/device.rs).
 - [ ] **Recover from faults.**
   - [ ] Restore the full sensor after losing a star in a cropped exposure.
   - [ ] Test partial writes, connection loss, failed pulses and late responses.
