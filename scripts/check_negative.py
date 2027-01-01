@@ -102,3 +102,9 @@ if __name__ == "__main__":
         check(work, "fixtures/session/timeline.csv", ["timeline", "recorded_timeline"],
               "SESSION-003 at 2000 expected tracking:0 plan:100:120:100:120 W101@3 got tracking:0 plan:100:120:100:120 W100@3",
               change_dispatch)
+
+        def change_pixel(data):
+            data[2] = 31
+
+        check(work, "fixtures/alpaca/rows.json", ["device", "sensor_coordinates"],
+              "ALPACA-001 row mismatch", change_pixel)

@@ -1,6 +1,6 @@
 # OpenAstro Guider RS · Project status
 
-**Updated December 31, 2026 · Phase 6 complete · Phase 7 next**
+**Updated December 31, 2026 · Phase 7 in progress**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. Rust can replay a headless session from supplied frames, commands and device replies. It also matched the reviewed controller decisions in five historical logs. The daemon still lacks equipment and client connections.
 
@@ -162,7 +162,7 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 ### Phase 7. Equipment and Alpaca
 
-**Planned** — Operate simulated equipment through the same ASCOM Alpaca interface used in the field.
+**In progress** — Operate simulated equipment through the same ASCOM Alpaca interface used in the field.
 
 - [ ] **Exercise equipment operations.**
   - [ ] Connect a simulated camera, mount and rotator without vendor libraries.

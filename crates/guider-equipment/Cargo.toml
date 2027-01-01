@@ -4,3 +4,7 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 description = "Camera, mount, and rotator interfaces"
+
+[dependencies]
+guider-image = { path = "../guider-image" }
+guider-calibration = { path = "../guider-calibration" }
