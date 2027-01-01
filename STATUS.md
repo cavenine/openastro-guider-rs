@@ -151,10 +151,10 @@ The [coverage checks](scripts/coverage.py) rejected earlier runs with uncovered 
 
 **In progress** — Replay a complete guiding session without a UI or physical equipment.
 
-- [ ] **Coordinate a session.**
-  - [ ] Cover capture, guiding, pause, dithering, settling and stop.
-  - [ ] Exercise star recovery, delayed completions and cancellation.
-  - [ ] [Reset stale predictions](verification/phase2-review.md) before resuming interrupted tracking and verify pulse limits.
+- [x] **Coordinate a session.**
+  - [x] Cover [capture, guiding](verification/session-review.md), pause, dithering, settling and stop.
+  - [x] Exercise [star recovery, delayed completions](crates/guider-session/tests/session.rs) and cancellation.
+  - [x] [Reset stale predictions](verification/session-review.md) before resuming interrupted tracking and verify pulse limits.
 - [ ] **Replay recorded sessions deterministically.**
   - [ ] Supply recorded frames, timestamps, commands and device results.
   - [ ] Compare events and requested pulses in order. Review every decision difference.

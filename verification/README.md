@@ -35,7 +35,8 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 5 exit | Passed · 2026-12-31 | [30 calibration tests](fixtures/calibration/README.md), six C++ replays, eight negative controls and both coverage gates passed. |
 | Phase 6 · PEC-005 gap | Passed locally · 2026-12-31 | [Gear midpoint regression](../crates/guider-algorithms/src/predictive_pec/tests.rs) changed the first dark prediction at 5401 s from 1374.99 px to zero. Keep PEC out of session control pending grid, fit subset and signed dither checks. |
 | Phase 6 · SESSION-001 | Passed locally · 2026-12-31 | [Reference inputs](fixtures/session/oracle.md), [controller and settling probes](session-spec.md) and [pulse limits](session-pulses.md). |
-| Phase 6 · SESSION-002 | Claimed · Codex · 2026-12-31 | Drive the headless session and handle delayed completions. |
+| Phase 6 · SESSION-002 | Reviewed · 2026-12-31 | [18 session tests and corrections](session-review.md), including calibration, full pause, pulse order, cancellation and stop. |
+| Phase 6 · SESSION-003 | Claimed · Codex · 2026-12-31 | Capture timeline inputs and compare decisions in guider-recording. Review the RC51 historical log separately. |
 
 ## Future investigation
 
