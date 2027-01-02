@@ -1,5 +1,6 @@
 // Infer the fixed lock once from the initial observation and offset.
 // Only this single-star, non-dithered trial uses that relationship.
+use guider_algorithms::AxisController;
 use guider_algorithms::{Hysteresis, resist_switch::ResistSwitch};
 use guider_session::{Axes, DecMode, Frame, Policy, Search, Vec2};
 pub fn check() -> impl FnMut(&str, Option<Vec<u8>>) {
@@ -59,7 +60,7 @@ pub fn check() -> impl FnMut(&str, Option<Vec<u8>>) {
         let axes = Axes::new(number(3), number(4), number(5), number(6)).unwrap();
         let mount = axes.to_mount(offset);
         check("mount", mount, 15);
-        let command = Vec2(ra.correct(mount.0), dec.correct(mount.1).correction_px);
+        let command = Vec2(ra.correct(mount.0), dec.correct(mount.1));
         check("controller", command, 1);
         let plan = policy.plan(axes, command).unwrap();
         assert_eq!(plan.requested, pair(7), "SHADOW-007 frame {n} request");

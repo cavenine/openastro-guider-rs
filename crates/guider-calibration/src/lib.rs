@@ -1,37 +1,10 @@
 //! Calibration state machine and transformations.
+pub mod adjust;
+pub mod backlash;
+pub mod fit;
+pub mod run;
+pub use guider_types::Vec2;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
-use std::ops::{Add, Mul, Sub};
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
-pub struct Vec2(pub f64, pub f64);
-impl Add for Vec2 {
-    type Output = Self;
-    fn add(self, b: Self) -> Self {
-        Self(self.0 + b.0, self.1 + b.1)
-    }
-}
-impl Sub for Vec2 {
-    type Output = Self;
-    fn sub(self, b: Self) -> Self {
-        Self(self.0 - b.0, self.1 - b.1)
-    }
-}
-impl Mul<f64> for Vec2 {
-    type Output = Self;
-    fn mul(self, s: f64) -> Self {
-        Self(self.0 * s, self.1 * s)
-    }
-}
-impl Vec2 {
-    fn length(self) -> f64 {
-        self.0.hypot(self.1)
-    }
-    fn angle(self) -> f64 {
-        self.1.atan2(self.0)
-    }
-    fn finite(self) -> bool {
-        [self.0, self.1].into_iter().all(f64::is_finite)
-    }
-}
 fn wrap(angle: f64) -> f64 {
     angle - ((angle + PI) / TAU).floor() * TAU
 }
@@ -86,7 +59,3 @@ impl Axes {
             .then(|| (ms(mount.0, self.rates.0), ms(mount.1, self.rates.1)))
     }
 }
-pub mod adjust;
-pub mod backlash;
-pub mod fit;
-pub mod run;

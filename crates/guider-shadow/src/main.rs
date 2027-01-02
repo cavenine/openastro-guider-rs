@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! One way in (observations on stdin), one way out (a single JSON verdict).
-use guider_session::{Config, Direction::*, Frame, Input, Output, Reply, Session};
+use guider_session::{Config, Direction::*, Event, Frame, Input, Reply, Request, Session, Step};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read};
@@ -35,6 +35,9 @@ struct Sample {
 fn invalid(frame: u64, reason: &str) -> Value {
     json!({"status":"incomplete","frame":frame,"reason":reason})
 }
+fn difference(frame: u64, ready_ms: u64, field: &str, expected: Value, actual: Value) -> Value {
+    json!({"status":"difference","frame":frame,"ready_ms":ready_ms,"field":field,"expected":expected,"actual":actual})
+}
 fn line(input: &mut impl BufRead, frame: u64) -> Result<String, Value> {
     let mut buf = String::new();
     input
@@ -50,7 +53,26 @@ fn line(input: &mut impl BufRead, frame: u64) -> Result<String, Value> {
     Ok(buf)
 }
 
-fn compare(mut input: impl BufRead) -> Result<Value, Value> {
+enum Timing {
+    Reference,
+    Recorded(u64),
+}
+
+impl Timing {
+    fn ready(&self, n: u64, last: u64, ready: u64) -> bool {
+        match self {
+            Self::Reference => {
+                [1000, 2000, 4000, 6000, 8000, 9000].get(n as usize - 1) == Some(&ready)
+            }
+            Self::Recorded(ms) => ready.saturating_sub(last) >= *ms,
+        }
+    }
+    fn completion(&self, elapsed: u64, duration: u64) -> bool {
+        elapsed >= duration && (!matches!(self, Self::Reference) || elapsed == duration)
+    }
+}
+
+fn settings(mut input: impl BufRead) -> Result<(Config, Timing, u32), Value> {
     let header: Header =
         serde_json::from_str(&line(&mut input, 0)?).map_err(|_| invalid(0, "header"))?;
     let fixture = header.profile == "SESSION-001";
@@ -62,7 +84,10 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
         format: "shadow-1".into(),
         profile: if fixture { "SESSION-001" } else { "Identity" }.into(),
         frames,
-        size: [33, 33],
+        size: [
+            Config::REFERENCE_SIZE.0 as u32,
+            Config::REFERENCE_SIZE.1 as u32,
+        ],
         lock: [settings.seed.0, settings.seed.1],
         exposure_ms: settings.exposure_ms,
         angle_rad: [angles.0, angles.1],
@@ -72,18 +97,140 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
     if frames == 0 || header != expected {
         return Err(invalid(0, "unsupported settings"));
     }
-    let schedule = [1000, 2000, 4000, 6000, 8000, 9000];
-    let mut session = Session::new(settings);
-    let mut out = session.step(0, Input::Guide);
+    let timing = if fixture {
+        Timing::Reference
+    } else {
+        Timing::Recorded(settings.exposure_ms.into())
+    };
+    Ok((settings, timing, frames))
+}
 
-    let mut max_ns = 0;
-    let mut lost = 0;
-    let mut pulses = 0;
+struct Comparison {
+    session: Session,
+    timing: Timing,
+    last: u64,
+    lost: u64,
+    pulses: u64,
+    max_ns: u128,
+}
+
+impl Comparison {
+    fn frame(&mut self, id: u64, s: Sample) -> Result<Step, Value> {
+        let n = s.frame;
+        self.last = s.ready_ms;
+        let (width, height) = Config::REFERENCE_SIZE;
+        let image =
+            Frame::new(width, height, s.pixels, 65535).map_err(|_| invalid(n, "geometry"))?;
+        let start = Instant::now();
+        let out = self.session.step(self.last, Input::Image(id, image));
+        self.max_ns = self.max_ns.max(start.elapsed().as_nanos());
+        let star = self
+            .session
+            .measurement()
+            .expect("a completed guide capture records even a lost star");
+        let measured = star.found().then_some([star.x, star.y]);
+        let expected: Option<[f64; 2]> =
+            serde_json::from_value(s.centroid).map_err(|_| invalid(n, "centroid"))?;
+        if !match (expected, measured) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-12),
+            _ => false,
+        } {
+            return Err(difference(
+                n,
+                s.ready_ms,
+                "centroid",
+                json!(expected),
+                json!(measured),
+            ));
+        }
+
+        let request = out
+            .events
+            .iter()
+            .find_map(|e| match e {
+                Event::Planned(p) => Some([p.requested.0, p.requested.1]),
+                _ => None,
+            })
+            .unwrap_or_default();
+        if request != s.requested_ms {
+            return Err(difference(
+                n,
+                s.ready_ms,
+                "requested_ms",
+                json!(s.requested_ms),
+                json!(request),
+            ));
+        }
+        self.lost += u64::from(measured.is_none());
+        self.pulses(n, s.ready_ms, s.pulse_ms, s.complete_ms, out)
+    }
+
+    fn pulses(
+        &mut self,
+        n: u64,
+        ready_ms: u64,
+        expected: [i32; 2],
+        completed: [Option<u64>; 2],
+        mut out: Step,
+    ) -> Result<Step, Value> {
+        for (axis, (ms, done)) in expected.into_iter().zip(completed).enumerate() {
+            let issued = match out.request {
+                Some(Request::Pulse(id, dir, duration)) => {
+                    let (index, sign) = match dir {
+                        West => (0, 1),
+                        East => (0, -1),
+                        South => (1, 1),
+                        North => (1, -1),
+                    };
+                    (axis == index).then_some((id, sign * duration as i32))
+                }
+                _ => None,
+            };
+            let actual = issued.map_or(0, |(_, v)| v);
+            if ms != actual {
+                return Err(difference(
+                    n,
+                    ready_ms,
+                    ["ra_ms", "dec_ms"][axis],
+                    json!(ms),
+                    json!(actual),
+                ));
+            }
+            match (issued, done) {
+                (None, None) => continue,
+                (None, Some(_)) | (Some(_), None) => return Err(invalid(n, "completion mismatch")),
+                (Some((id, _)), Some(t)) => {
+                    let elapsed = t.saturating_sub(self.last);
+                    let duration = u64::from(ms.unsigned_abs());
+                    if !self.timing.completion(elapsed, duration) {
+                        return Err(invalid(n, "completion time"));
+                    }
+                    out = self.session.step(t, Input::Move(id, Reply::Observed));
+                    self.last = t;
+                    self.pulses += 1;
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn compare(mut input: impl BufRead) -> Result<Value, Value> {
+    let (settings, timing, frames) = settings(&mut input)?;
+    let mut run = Comparison {
+        session: Session::new(settings),
+        timing,
+        last: 0,
+        lost: 0,
+        pulses: 0,
+        max_ns: 0,
+    };
+    let mut out = run.session.step(0, Input::Guide);
     let mut n = 0;
-    let mut last = 0;
     loop {
         n += 1;
-        let Some(Output::Capture(id, _)) = out.last() else {
+        let Some(Request::Capture(id, _, _)) = out.request else {
             return Err(invalid(n, "missing capture"));
         };
         let row = line(&mut input, n)?;
@@ -93,82 +240,14 @@ fn compare(mut input: impl BufRead) -> Result<Value, Value> {
                 return Err(invalid(n, "bad end"));
             }
             return Ok(
-                json!({"status":"match","frames":n-1,"lost":lost,"pulses":pulses,"max_decision_ns":max_ns}),
+                json!({"status":"match","frames":n-1,"lost":run.lost,"pulses":run.pulses,"max_decision_ns":run.max_ns}),
             );
         }
         let s: Sample = serde_json::from_str(&row).map_err(|_| invalid(n, "frame schema"))?;
-        let on_time = if fixture {
-            schedule.get(n as usize - 1) == Some(&s.ready_ms)
-        } else {
-            s.ready_ms.saturating_sub(last) >= u64::from(settings.exposure_ms)
-        };
-        if s.frame != n || n > u64::from(frames) || !on_time {
+        if s.frame != n || n > u64::from(frames) || !run.timing.ready(n, run.last, s.ready_ms) {
             return Err(invalid(n, "sequence or time"));
         }
-        last = s.ready_ms;
-        let image = Frame::new(33, 33, s.pixels, 65535).map_err(|_| invalid(n, "geometry"))?;
-        let start = Instant::now();
-        out = session.step(last, Input::Image(*id, image));
-        max_ns = max_ns.max(start.elapsed().as_nanos());
-        let star = session.measurement().unwrap();
-        let measured = star.found().then_some([star.x, star.y]);
-        let expected: Option<[f64; 2]> =
-            serde_json::from_value(s.centroid).map_err(|_| invalid(n, "centroid"))?;
-        let differs = |key: &str, a: Value, b: Value| json!({"status":"difference","frame":n,"ready_ms":s.ready_ms,"field":key,"expected":a,"actual":b});
-        if !match (expected, measured) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-12),
-            _ => false,
-        } {
-            return Err(differs("centroid", json!(expected), json!(measured)));
-        }
-        lost += u64::from(measured.is_none());
-        let request = out
-            .iter()
-            .find_map(|e| match e {
-                Output::Correction(_, p) => Some([p.requested.0, p.requested.1]),
-                _ => None,
-            })
-            .unwrap_or_default();
-        if request != s.requested_ms {
-            return Err(differs(
-                "requested_ms",
-                json!(s.requested_ms),
-                json!(request),
-            ));
-        }
-        for (axis, (ms, done)) in s.pulse_ms.into_iter().zip(s.complete_ms).enumerate() {
-            let issued = match out.last() {
-                Some(Output::Pulse(id, dir, duration)) => {
-                    let (index, sign) = match dir {
-                        West => (0, 1),
-                        East => (0, -1),
-                        South => (1, 1),
-                        North => (1, -1),
-                    };
-                    (axis == index).then_some((*id, sign * *duration as i32))
-                }
-                _ => None,
-            };
-            let actual = issued.map_or(0, |(_, v)| v);
-            if ms != actual {
-                return Err(differs(["ra_ms", "dec_ms"][axis], json!(ms), json!(actual)));
-            }
-            match (issued, done) {
-                (None, None) => continue,
-                (None, Some(_)) | (Some(_), None) => return Err(invalid(n, "completion mismatch")),
-                (Some((id, _)), Some(t)) => {
-                    let elapsed = t.saturating_sub(last);
-                    let duration = u64::from(ms.unsigned_abs());
-                    if elapsed < duration || (fixture && elapsed != duration) {
-                        return Err(invalid(n, "completion time"));
-                    }
-                    out = session.step(t, Input::Move(id, Reply::Observed));
-                    last = t;
-                    pulses += 1;
-                }
-            }
-        }
+        out = run.frame(id, s)?;
     }
 }
 #[derive(Deserialize)]

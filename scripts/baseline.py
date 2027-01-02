@@ -1,33 +1,19 @@
 """Run isolated C++ reference cases without changing the reference checkout."""
-import hashlib
 import json
 import math
-import os
 from pathlib import Path
-import shutil
 import subprocess as sp
 import tempfile
-from urllib.request import urlopen
+from oracle import CPP_FLAGS, PINS, REF, ROOT, compile_cpp, cxx, pinned
 
-ROOT = Path(__file__).resolve().parents[1]
 V = ROOT / "verification"
-REF = V / "reference"
-PIN = json.loads((REF / "source.json").read_text())
+PIN = PINS["historical"]
 REV = PIN["revision"]
 
 
 def snapshot(dest):
-    checkout = Path(os.environ.get("GUIDER_CPP", ROOT.parent / "openastro-guider"))
-    for name, digest in PIN["sha256"].items():
-        if checkout.is_dir() and shutil.which("git"):
-            data = sp.check_output(["git", "-C", checkout, "show", f"{REV}:src/{name}"])
-        else:
-            url = f"https://raw.githubusercontent.com/open-astro/openastro-guider/{REV}/src/{name}"
-            with urlopen(url, timeout=20) as response:
-                data = response.read()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise SystemExit(f"Reference source mismatch: {name}")
-        (dest / name).write_bytes(data)
+    for name in PIN["sha256"]:
+        (dest / Path(name).name).write_bytes(pinned("historical", name))
 
 
 def run(binary, mode, lines, timeout=5):
@@ -103,14 +89,11 @@ def compare(expected, actual):
 
 
 def main():
-    cxx = os.environ.get("CXX", "c++")
-    flags = ["-std=c++17", "-O2", "-ffp-contract=off"]
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         snapshot(work)
         binary = work / "pilots"
-        sp.run([cxx, *flags, "-I", work, "-I", REF, REF / "pilots.cpp",
-                *sorted(work.glob("*.cpp")), "-o", binary], check=True)
+        compile_cpp(binary, REF / "pilots.cpp", *sorted(work.glob("*.cpp")), includes=[work, REF])
         actual = measure(binary)
         traces = resist_traces(binary)
     trace_path = V / "reports/resist-switch.json"
@@ -124,8 +107,8 @@ def main():
             if want != got:
                 raise SystemExit(f"RS-001 {name} step {i}: expected {want}, actual {got}")
     print(f"RS-001: {sum(map(len, traces.values()))} reference steps matched")
-    report = {"revision": REV, "compiler": sp.check_output([cxx, "--version"], text=True).splitlines()[0],
-              "flags": flags, "observed": actual}
+    report = {"revision": REV, "compiler": sp.check_output([cxx(), "--version"], text=True).splitlines()[0],
+              "flags": CPP_FLAGS, "observed": actual}
     output = V / "reports" / "baseline.json"
     output.parent.mkdir(exist_ok=True)
     output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

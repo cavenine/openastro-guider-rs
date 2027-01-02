@@ -57,8 +57,48 @@ def change_dark(data):
     data["pedestal"]["corrected"][1] = 31
 
 
+def change_selection(data):
+    data["aspen"]["0/100"][0] = 1
+
+
 def change_gap(data):
     data[3]["dec_px"] = 0.25
+
+
+def change_axis(rows):
+    rows[1] = rows[1].replace(",4,-3,", ",4,3,")
+
+
+def change_dispatch(rows):
+    rows[3] = rows[3].replace("W100@3", "W101@3")
+
+
+def change_pixel(data):
+    data[2] = 31
+
+
+def change_state(data):
+    data[0][1]["result"] = "Guiding"
+
+
+def change_pulse(rows):
+    rows[35] = "7,35,-12,-2"
+
+
+def change_shadow(rows):
+    sample = json.loads(rows[4])
+    sample["requested_ms"][0] = 300
+    rows[4] = json.dumps(sample)
+
+
+def change_trial(rows):
+    fields = rows[8].split(",")
+    fields[7] = "-421"
+    rows[8] = ",".join(fields)
+
+
+def change_desi(rows):
+    rows[0][1][1] += 1
 
 
 if __name__ == "__main__":
@@ -87,58 +127,33 @@ if __name__ == "__main__":
         check(work, "fixtures/image/observed.json", ["corpus", "dark_correction"],
               "pedestal corrected pixel (1,0) expected 31 got 30", change_dark)
 
+        check(work, "fixtures/image/selection.json", ["corpus", "ordered_defect_maps"],
+              "aspen at 0/100", change_selection)
+
         check(work, "fixtures/stars/observed.json", ["stars", "fork_measurements"],
               "STAR-001 pair x expected 16.5 got 16.4", change_star)
 
-        def change_axis(rows):
-            rows[1] = rows[1].replace(",4,-3,", ",4,3,")
-
         check(work, "fixtures/calibration/axes.csv", ["axes", "reviewed_axes"],
               "CAL-001 row 1 expected 3 got -", change_axis)
-
-        def change_dispatch(rows):
-            rows[3] = rows[3].replace("W100@3", "W101@3")
 
         check(work, "fixtures/session/timeline.csv", ["timeline", "recorded_timeline"],
               "SESSION-003 at 2000 expected tracking:0 plan:100:120:100:120 W101@3 got tracking:0 plan:100:120:100:120 W100@3",
               change_dispatch)
 
-        def change_pixel(data):
-            data[2] = 31
-
         check(work, "fixtures/alpaca/rows.json", ["device", "sensor_coordinates"],
               "ALPACA-001 row mismatch", change_pixel)
-
-        def change_state(data):
-            data[0][1]["result"] = "Guiding"
 
         check(work, "fixtures/rpc/idle.json", ["rpc", "idle_contract"],
               "RPC-001 exchange 1", change_state)
 
-        def change_pulse(rows):
-            rows[35] = "7,35,-12,-2"
-
         check(work, "fixtures/simulation/pulses.csv", ["feedback", "closed_loop"],
               "SIM-002 seed 7 cycle 35 expected 7,35,-12,-2 got 7,35,12,-2", change_pulse)
-
-        def change_shadow(rows):
-            sample = json.loads(rows[4])
-            sample["requested_ms"][0] = 300
-            rows[4] = json.dumps(sample)
 
         check(work, "fixtures/shadow/session.ndjson", ["observer", "recorded_session"],
               '"field":"requested_ms","frame":4', change_shadow)
 
-        def change_trial(rows):
-            fields = rows[8].split(",")
-            fields[7] = "-421"
-            rows[8] = ",".join(fields)
-
         check(work, "fixtures/shadow/daemon/moves.csv", ["daemon", "daemon_decisions"],
               "SHADOW-007 frame 9 request", change_trial)
-
-        def change_desi(rows):
-            rows[0][1][1] += 1
 
         check(work, "fixtures/desi/fork.json", ["desi", "guide_star_sequence"],
               "DESI-001 \"GUIDE0_0/1\" x expected", change_desi)

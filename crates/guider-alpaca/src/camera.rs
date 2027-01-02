@@ -1,15 +1,27 @@
-use super::*;
+use super::{Endpoint, wait};
+use guider_equipment::{Camera, Clock, Device, Error, Frame, Region, Result};
+use serde_json::Value;
+use std::net::SocketAddr;
+
 pub struct AlpacaCamera {
     device: Endpoint,
     sensor: Option<Region>,
+    required_size: Option<(usize, usize)>,
 }
 impl AlpacaCamera {
     pub fn new(addr: SocketAddr, index: u32, client: u32) -> Self {
         Self {
             device: Endpoint::new(addr, "camera", index, client),
             sensor: None,
+            required_size: None,
         }
     }
+    /// Validate a fixed equipment profile on initial connection and every reconnect.
+    pub fn require_size(mut self, size: (usize, usize)) -> Self {
+        self.required_size = Some(size);
+        self
+    }
+
     pub fn sensor(&self) -> Option<Region> {
         self.sensor
     }
@@ -89,7 +101,11 @@ impl Device for AlpacaCamera {
         if wanted {
             let width = self.number("cameraxsize")?;
             let height = self.number("cameraysize")?;
-            if !(1..=16_777_216).contains(&width.saturating_mul(height)) {
+            if !(1..=16_777_216).contains(&width.saturating_mul(height))
+                || self
+                    .required_size
+                    .is_some_and(|size| size != (width, height))
+            {
                 return Err(Error::Geometry);
             }
             self.sensor = Some(Region {
@@ -121,6 +137,11 @@ impl Camera for AlpacaCamera {
                 // An uncertain start may still leave an exposure running.
                 if self.device.put("abortexposure", "").is_err() {
                     self.sensor = None;
+                    // A confirmed disconnect already forces a reconnect. Other
+                    // transient failures must not retry an unconfirmed abort.
+                    if err != Error::Offline {
+                        return Err(Error::AbortFailed);
+                    }
                 }
                 Err(err)
             }

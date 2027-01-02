@@ -1,4 +1,4 @@
-use super::*;
+use super::{Grid, Model, Point, PredictivePec, Settings, grid};
 use std::f64::consts::TAU;
 
 fn point(t: f64, error: f64) -> Point {

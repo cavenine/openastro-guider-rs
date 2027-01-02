@@ -4,6 +4,7 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 
 | ID | Status | Task and completion evidence |
 |---|---|---|
+| Architecture hardening | Local commit authorized · 2027-01-01 · Codex | [AH-001 through AH-010](architecture-hardening.md) take precedence over feature integration. [Review follow-up](architecture-hardening.md#external-review-follow-up) passed locally. Keep changes local until the owner authorizes a push. |
 | HYS-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Preserve approved](fixtures/hysteresis/review.md). All ten corrections agree exactly. Compare the future Rust trace to the table. |
 | GA-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Correct approved for the synthetic pilot](fixtures/assistant-gap/review.md). Check both amplitudes and exact windows. General gap policy remains open. |
 | Audit review | Reviewed · Codex phase0_review · 2026-12-31 | [Triage accepted](audit-review.md). All 46 IDs mapped once. Pin each experiment before promotion and keep unresolved investigations open. |
@@ -89,9 +90,9 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 
 ## Running the reference
 
-Run `python3 scripts/baseline.py` for the historical pilots and all eight ResistSwitch sequences. Run `python3 scripts/check.py` for the workspace, including the committed [Phase 2 traces](phase2.md). Rebuild those traces separately with `python3 scripts/phase2_reference.py`. No hardware is contacted.
+Run `python3 scripts/check.py` for the routine offline suite, including the [Phase 2 traces](phase2.md), historical pilots and deliberate mismatches. Use `--list` to see registered checks and prerequisites. Use `--only phase2` to rebuild Phase 2 references, `--oracles` for the extended suite, or `--only package` for the separate package check. No physical hardware is needed.
 
-The [source manifest](reference/source.json) pins the [reviewed revision](https://github.com/open-astro/openastro-guider/tree/407a47ba30c7355bc850844abafdf7c4e12e79d1) and SHA-256 of each source file. The runner reads Git objects from `../openastro-guider` or a checkout named by `GUIDER_CPP`. This leaves the working tree untouched. A shallow checkout needs the pinned commit. With no local checkout or Git, the runner retrieves the pinned files from GitHub over HTTPS and verifies them before compilation.
+The [source manifest](reference/source.json) keeps the historical fork at `407a47ba` for its original fixtures and the later fork at `c6a483dc` for the cases reviewed against it. Read the pinned Git objects from `../openastro-guider` or set `GUIDER_CPP` to a checkout containing them. Use `GUIDER_HISTORICAL` when the earlier revision is in a different checkout. The routine CI command adds `--fetch` to allow dependency and checksum-verified reference downloads. It does not update approved observations.
 
 The [driver](reference/pilots.cpp) calls the original calculation functions. A minimal `phd.h` supplies standard headers without wxWidgets. The driver resets the Hysteresis state directly. The gap case tests a function in a bounded child process. Neither test exercises the entire daemon.
 

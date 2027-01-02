@@ -1,12 +1,14 @@
 //! Signed pixel corrections on one axis. Supply finite samples and validated
 //! nonnegative settings. Exposure factors start at one.
 
+use crate::AxisController;
 use std::f64::consts::PI;
 
 pub struct Identity;
-impl Identity {
-    pub fn reset(&mut self) {}
-    pub fn correct(&mut self, x: f64) -> f64 {
+
+impl AxisController for Identity {
+    fn reset(&mut self) {}
+    fn correct(&mut self, x: f64) -> f64 {
         x
     }
 }
@@ -58,14 +60,17 @@ impl Lowpass {
             minimum,
         }
     }
-    pub fn reset(&mut self) {
-        *self = Self::new(self.weight, self.minimum);
-    }
+
     pub fn set_settings(&mut self, weight: f64, minimum: f64) {
         self.weight = weight;
         self.minimum = minimum;
     }
-    pub fn correct(&mut self, x: f64) -> f64 {
+}
+impl AxisController for Lowpass {
+    fn reset(&mut self) {
+        *self = Self::new(self.weight, self.minimum);
+    }
+    fn correct(&mut self, x: f64) -> f64 {
         let mut all = [x; 11];
         all[..10].copy_from_slice(&self.history.samples);
         all.sort_unstable_by(f64::total_cmp);
@@ -96,10 +101,7 @@ impl Lowpass2 {
             rejects: 0,
         }
     }
-    pub fn reset(&mut self) {
-        self.history = Window::default();
-        self.rejects = 0;
-    }
+
     pub fn retained(&self) -> usize {
         self.history.count()
     }
@@ -107,7 +109,13 @@ impl Lowpass2 {
         self.gain = percent / 100.;
         self.minimum = minimum;
     }
-    pub fn correct(&mut self, x: f64) -> f64 {
+}
+impl AxisController for Lowpass2 {
+    fn reset(&mut self) {
+        self.history = Window::default();
+        self.rejects = 0;
+    }
+    fn correct(&mut self, x: f64) -> f64 {
         self.history.push(x);
         let n = self.retained();
         let mut y = x * self.gain;
@@ -190,12 +198,14 @@ impl ZFilter {
     pub fn set_min_move(&mut self, minimum: f64) {
         self.minimum = minimum;
     }
-    pub fn reset(&mut self) {
+}
+impl AxisController for ZFilter {
+    fn reset(&mut self) {
         self.input.fill(0.);
         self.output.fill(0.);
         self.total = 0.;
     }
-    pub fn correct(&mut self, x: f64) -> f64 {
+    fn correct(&mut self, x: f64) -> f64 {
         self.input.rotate_right(1);
         self.input[0] = (x + self.total) * self.scale;
         let mut y: f64 = self

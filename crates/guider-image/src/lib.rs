@@ -1,6 +1,8 @@
 //! Row-major unsigned 16-bit guide-camera samples in ADU.
 //! Coordinates are local to the supplied frame and start at (0, 0).
 
+mod defects;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum ImageError {
     Geometry,
@@ -194,4 +196,3 @@ impl Frame {
         median(&mut samples[..n])
     }
 }
-mod defects;

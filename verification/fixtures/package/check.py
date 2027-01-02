@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess as sp
+from oracle import compile_c
 import tempfile
 import time
 
@@ -85,8 +86,13 @@ def trial(home, port, arch, prefix):
         sp.check_call(["systemctl", "--user", "stop", name])
     output = sp.check_output([*args, "--replay", "--port", "0"], timeout=15,
                              input=(HERE.parent / "session/frames.txt").read_bytes())
-    rows = output.splitlines()[1:]
-    assert len(rows) == 6 and b"West, 100" in rows[1] and b"StarLost" in rows[-1]
+    rows = [json.loads(line) for line in output.splitlines()[1:]]
+    expected = (HERE.parent / "session/observed.txt").read_text().splitlines()
+    assert len(rows) == 6 and rows[-1]["star_lost"] is True
+    for row, line in zip(rows[:-1], expected, strict=True):
+        ms, *_, ra, dec = line.split()
+        assert row["elapsed_ms"] == int(ms) and row["star_lost"] is False
+        assert row["pulse_ms"] == [int(ra), int(dec)], row
     return rows
 
 
@@ -95,7 +101,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         home = Path(temp)
         port = available()
-        sp.check_call(["cc", "-shared", "-fPIC", HERE / "local.c", "-o", home / "local.so", "-ldl"])
+        compile_c(home / "local.so", HERE / "local.c", flags=["-shared", "-fPIC"], libs=["-ldl"])
         before = legacy(home, port)
         assert before[0] == "3.2.0" and before[1] != "rs", before
         print("reference", before)

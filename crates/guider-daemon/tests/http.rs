@@ -1,9 +1,15 @@
+pub mod harness;
+use guider_daemon::DATA_PORT_OFFSET;
+use guider_daemon::http::{Images, serve};
+use guider_session::Frame;
+use harness::{Daemon, command, connect, event};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
-    process::{Command, Stdio},
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream},
+    sync::Arc,
     time::Duration,
 };
+use tokio::net::TcpListener;
 
 fn get(port: u16, request: &str, status: u16) -> (String, Vec<u8>) {
     let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -25,30 +31,36 @@ fn get(port: u16, request: &str, status: u16) -> (String, Vec<u8>) {
     (header, body)
 }
 
+const FRAME: &str = "GET /api/frame.jpg HTTP/1.1";
+const CACHED: &str = "GET /api/frame.jpg HTTP/1.1\r\nif-none-match: \"f1\"";
+const FITS: &str = "GET /api/capture/replay-1.fits HTTP/1.1";
+
+fn replay() -> (Daemon, SocketAddr, u16) {
+    let (daemon, addr) = Daemon::launch(command(&["--replay"]));
+    (daemon, addr, addr.port() + DATA_PORT_OFFSET)
+}
+
+fn capture(daemon: &mut Daemon, elapsed_ms: u64) {
+    let mut pixels = vec!["0"; 1089];
+    pixels[17 * 33 + 15] = "65535";
+    pixels[5] = "32768";
+    daemon.send(&format!("{elapsed_ms} {}", pixels.join(" ")));
+    assert_eq!(daemon.decision()["elapsed_ms"], elapsed_ms);
+}
+
 #[test]
-fn data_port() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
-        .args(["--replay", "--port", "0"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap()).lines();
-    let port = out
-        .next()
-        .unwrap()
-        .unwrap()
-        .split(':')
-        .next_back()
-        .unwrap()
-        .parse::<u16>()
-        .unwrap()
-        + 3680;
-    let frame = "GET /api/frame.jpg HTTP/1.1";
-    let cached = "GET /api/frame.jpg HTTP/1.1\r\nif-none-match: \"f1\"";
-    let fits = "GET /api/capture/replay-1.fits HTTP/1.1";
-    get(port, frame, 404);
-    get(port, fits, 404);
+fn no_capture_or_unsupported_path() {
+    let (daemon, _, port) = replay();
+    get(port, FRAME, 404);
+    get(port, FITS, 404);
+    get(port, "POST /api/frame.jpg HTTP/1.1", 404);
+    get(port, "GET /api/capture/%2e%2e%2fsecret HTTP/1.1", 404);
+    assert!(daemon.finish());
+}
+
+#[test]
+fn malformed_and_truncated_requests() {
+    let (daemon, _, port) = replay();
     get(port, "NOT HTTP", 400);
     let mut partial = TcpStream::connect(("127.0.0.1", port)).unwrap();
     partial
@@ -59,30 +71,45 @@ fn data_port() {
     let mut refusal = String::new();
     partial.read_to_string(&mut refusal).unwrap();
     assert!(refusal.starts_with("HTTP/1.1 400"));
-    let mut stdin = child.stdin.take().unwrap();
-    let mut pixels = vec!["0"; 1089];
-    pixels[17 * 33 + 15] = "65535";
-    pixels[5] = "32768";
-    writeln!(stdin, "1000 {}", pixels.join(" ")).unwrap();
-    out.next().unwrap().unwrap();
-    let (h, jpeg) = get(port, frame, 200);
+
+    assert!(daemon.finish());
+}
+
+#[test]
+fn preview_cache_expires_on_next_capture() {
+    let (mut daemon, _, port) = replay();
+    capture(&mut daemon, 1000);
+    let (h, jpeg) = get(port, FRAME, 200);
     assert!(h.contains("Content-Type: image/jpeg"));
     assert!(h.contains("ETag: \"f1\""));
     assert!(jpeg.starts_with(&[255, 216]));
     assert!(jpeg.ends_with(&[255, 217]));
-    assert!(get(port, cached, 304).1.is_empty());
-    let (h, raw) = get(port, fits, 200);
+    assert!(get(port, CACHED, 304).1.is_empty());
+
+    capture(&mut daemon, 2000);
+    assert!(get(port, CACHED, 200).0.contains("ETag: \"f2\""));
+    assert!(daemon.finish());
+}
+
+#[test]
+fn fits_preserves_unsigned_counts_until_replaced() {
+    let (mut daemon, _, port) = replay();
+    capture(&mut daemon, 1000);
+    let (h, raw) = get(port, FITS, 200);
     assert!(h.contains("Content-Type: application/fits"));
     assert_eq!(raw.len(), 5760);
     assert_eq!(&raw[2880..2882], &[128, 0]);
     assert_eq!(&raw[2890..2892], &[0, 0]);
     assert_eq!(&raw[4032..4034], &[127, 255]);
-    get(port, "POST /api/frame.jpg HTTP/1.1", 404);
-    get(port, "GET /api/capture/%2e%2e%2fsecret HTTP/1.1", 404);
-    writeln!(stdin, "2000 {}", pixels.join(" ")).unwrap();
-    out.next().unwrap().unwrap();
-    assert!(get(port, cached, 200).0.contains("ETag: \"f2\""));
-    get(port, fits, 404);
+
+    capture(&mut daemon, 2000);
+    get(port, FITS, 404);
+    assert!(daemon.finish());
+}
+
+#[test]
+fn saturated_data_port_keeps_rpc_responsive() {
+    let (daemon, addr, port) = replay();
     let blocked: Vec<_> = (0..16)
         .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
         .collect();
@@ -91,11 +118,45 @@ fn data_port() {
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
     assert_eq!(extra.read(&mut [0]).unwrap(), 0);
-    let mut rpc = BufReader::new(TcpStream::connect(("127.0.0.1", port - 3680)).unwrap());
-    let mut version = String::new();
-    rpc.read_line(&mut version).unwrap();
-    assert!(version.contains("Version"));
+    event(&mut connect(addr), "Version");
     drop(blocked);
-    drop(stdin);
-    assert!(child.wait().unwrap().success());
+    assert!(daemon.finish());
+}
+
+async fn serve_frame(path: &str, images: &Arc<Images>, status: u16) -> Vec<u8> {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let request = format!("GET {path} HTTP/1.1");
+    let client = tokio::task::spawn_blocking(move || get(port, &request, status));
+    let (socket, _) = listener.accept().await.unwrap();
+    serve(socket, images.clone()).await.unwrap();
+    client.await.unwrap().1
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn preserves_non_square_geometry_and_second_fits_block() {
+    // 48 x 32 x 2 = 3072 bytes. The last ADU follows the first 2880-byte block.
+    let images = Arc::new(Images::default());
+    let mut pixels = vec![0; 48 * 32];
+    pixels[1535] = 65535;
+    images.replace(7, Frame::new(48, 32, pixels, 65535).unwrap());
+    let jpeg = serve_frame("/api/frame.jpg", &images, 200).await;
+    let marker = jpeg.windows(2).position(|w| w == [0xff, 0xc0]).unwrap();
+    assert_eq!(&jpeg[marker + 5..marker + 9], &[0, 32, 0, 48]);
+    let raw = serve_frame("/api/capture/replay-7.fits", &images, 200).await;
+    assert_eq!(raw.len(), 3 * 2880);
+    assert!(raw[240..320].starts_with(b"NAXIS1  =                   48"));
+    assert!(raw[320..400].starts_with(b"NAXIS2  =                   32"));
+    assert_eq!(&raw[5950..5952], &[0x7f, 0xff]);
+    assert!(raw[5952..].iter().all(|v| *v == 0));
+}
+#[tokio::test(flavor = "current_thread")]
+async fn jpeg_dimension_limits_do_not_truncate_fits() {
+    for (width, height) in [(65536, 1), (1, 65536)] {
+        let images = Arc::new(Images::default());
+        images.replace(3, Frame::new(width, height, vec![1; 65536], 0).unwrap());
+        serve_frame("/api/frame.jpg", &images, 413).await;
+        let fits = serve_frame("/api/capture/replay-3.fits", &images, 200).await;
+        assert_eq!(&fits[2880 + 131070..2880 + 131072], &[0x80, 0x01]);
+    }
 }

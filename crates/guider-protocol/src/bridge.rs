@@ -1,8 +1,15 @@
 //! Single-call RPC subset for the fixed Bridge simulator profile.
-use super::*;
+use crate::{
+    Snapshot, event,
+    rpc::{RpcError, parameter},
+};
 use guider_session::{Settle, Vec2};
+use serde_json::Value;
 
 pub const MOUNT: &str = "Bridge Simulator";
+
+pub(super) const EXPOSURE_MS: u32 = 1000;
+pub(super) const DEC_MODE: &str = "Auto";
 
 pub enum Command {
     Connect(bool),
@@ -22,34 +29,23 @@ fn settle(p: &Value) -> Option<Settle> {
     })
 }
 
-fn parse(method: &str, p: &Value) -> Option<Command> {
-    let first = |name: &str| p.get(name).or_else(|| p.get(0));
+pub(super) fn parse(method: &str, p: &Value) -> Option<Command> {
+    let first = |name| parameter(p, name, 0);
     match method {
-        "set_connected"
-            if p.get(1)
-                .or_else(|| p.get("device"))
-                .is_none_or(|v| v == "all") =>
-        {
+        "set_connected" if parameter(p, "device", 1).is_none_or(|v| v == "all") => {
             Some(Command::Connect(first("connected")?.as_bool()?))
         }
         "guide"
-            if !p
-                .get("recalibrate")
-                .or_else(|| p.get(1))
-                .is_some_and(|v| v != false)
-                && p["roi"].is_null()
-                && p[2].is_null() =>
+            if !parameter(p, "recalibrate", 1).is_some_and(|v| v != false)
+                && parameter(p, "roi", 2).is_none_or(Value::is_null) =>
         {
             Some(Command::Guide(settle(first("settle")?)?))
         }
-        "dither" if p.get("raOnly").or_else(|| p.get(1))? == true => {
+        "dither" if parameter(p, "raOnly", 1)? == true => {
             let amount = first("amount")?
                 .as_f64()
                 .filter(|n| (0.0..=4.).contains(n) && *n > 0.)?;
-            Some(Command::Dither(
-                amount,
-                settle(p.get("settle").or_else(|| p.get(2))?)?,
-            ))
+            Some(Command::Dither(amount, settle(parameter(p, "settle", 2)?)?))
         }
         "stop_capture" => Some(Command::Stop),
         _ => None,
@@ -60,6 +56,7 @@ impl Snapshot {
     pub fn bridge() -> Self {
         Self {
             mount: MOUNT,
+            exposure_ms: EXPOSURE_MS,
             ..Self::default()
         }
     }
@@ -71,67 +68,16 @@ impl Snapshot {
         e["dy"] = step.1.into();
         e
     }
+}
 
-    pub fn bridge_call(
-        &self,
-        line: &[u8],
-        connected: bool,
-        apply: &mut dyn FnMut(Command) -> Result<(), &'static str>,
-    ) -> Option<Value> {
-        let req = match serde_json::from_slice::<Value>(line) {
-            Ok(Value::Array(_)) => {
-                return Some(error(
-                    &Value::Null,
-                    -32600,
-                    "single simulator call required",
-                ));
-            }
-            Ok(obj) => obj,
-            Err(_) => return self.respond(line),
-        };
-        if req
-            .get("params")
-            .is_some_and(|p| !matches!(p, Value::Object(_) | Value::Array(_)))
-        {
-            return self.call(&req, None);
-        }
-        let id = &req["id"];
-        let p = &req["params"];
-        let method = req["method"].as_str().unwrap_or_default();
-        let result = match method {
-            "guide" | "dither" | "stop_capture" | "set_connected" => {
-                let Some(command) = parse(method, p) else {
-                    return req
-                        .get("id")
-                        .map(|_| error(id, -32602, "unsupported simulator parameters"));
-                };
-                match apply(command) {
-                    Ok(()) => 0.into(),
-                    Err(message) => return req.get("id").map(|_| error(id, 1, message)),
-                }
-            }
-            "get_connected" => match setup::device(p, 0) {
-                Ok(Some(2)) => false.into(),
-                Ok(_) => connected.into(),
-                Err(()) => return self.call(&req, None),
-            },
-            "get_calibrated" => connected.into(),
-            "get_current_equipment" => {
-                json!({"camera":{"name":"Bridge Camera","connected":connected},"mount":{"name":MOUNT,"connected":connected}})
-            }
-            "get_camera_gain" => json!({"HasGainControl":false}),
-            "set_camera_gain" => return req.get("id").map(|_| error(id, 1, "no gain control")),
-            "set_exposure" if p[0] != 1000 => {
-                return req
-                    .get("id")
-                    .map(|_| error(id, 1, "fixed 1000 ms exposure"));
-            }
-            "set_dec_guide_mode" if p["mode"] != "Auto" => {
-                return req.get("id").map(|_| error(id, 1, "fixed Auto Dec mode"));
-            }
-            _ => return self.call(&req, Some(&mut Setup::default())),
-        };
-        req.get("id")
-            .map(|_| json!({"jsonrpc":"2.0","id":id,"result":result}))
+pub(super) fn require_fixed(
+    actual: Option<&Value>,
+    expected: Value,
+    message: &'static str,
+) -> Result<Value, RpcError> {
+    if actual == Some(&expected) {
+        Ok(0.into())
+    } else {
+        Err(RpcError::rejected(message))
     }
 }

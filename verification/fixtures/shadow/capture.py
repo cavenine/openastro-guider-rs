@@ -1,16 +1,16 @@
 """Capture the isolated reference into a new private file, never a live device."""
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
+from session_kernel import compile_reference, compare
+from oracle import REF, compile_cpp
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent / "session"))
-from check import compile_reference, compare
 
 
 def boundary(directory):
@@ -22,22 +22,8 @@ def boundary(directory):
     for forbidden in ["guider-alpaca", "guider-equipment", "guider-daemon", "guider-protocol"]:
         if forbidden in tree:
             raise SystemExit(f"Forbidden observer dependency: {forbidden}")
-    pressure = directory / "pressure"
-    subprocess.run(
-        [
-            os.getenv("CXX", "c++"),
-            "-std=c++17",
-            "-O2",
-            "-pthread",
-            "-I",
-            ROOT / "verification/reference",
-            HERE / "pressure.cpp",
-            "-o",
-            pressure,
-        ],
-        check=True,
-        timeout=30,
-    )
+    pressure = compile_cpp(directory / "pressure", HERE / "pressure.cpp", includes=[REF],
+                           flags=["-pthread"], timeout=30)
     subprocess.run([pressure], check=True, timeout=5)
 
 

@@ -1,7 +1,7 @@
 //! PHD2 2.5 format for offline Identity replays only. The camera and mount
 //! offsets coincide in the supplied calibration. No equipment is connected.
 use super::ReplaySample;
-use guider_session::{Output, StarStatus, Vec2};
+use guider_session::{Event, StarStatus, Vec2};
 use std::io::{self, Write};
 
 pub fn begin(out: &mut dyn Write) -> io::Result<()> {
@@ -32,14 +32,14 @@ pub(crate) fn error_code(status: StarStatus, lost: bool) -> u8 {
         StarStatus::Error => 8,
     }
 }
-pub fn row(out: &mut dyn Write, sample: &ReplaySample, actions: &[Output]) -> io::Result<()> {
+pub fn row(out: &mut dyn Write, sample: &ReplaySample, actions: &[Event]) -> io::Result<()> {
     let frame = sample.frame;
     let seconds = sample.elapsed_ms as f64 / 1000.;
     let mass = sample.star.mass;
     let snr = sample.star.snr;
     for action in actions {
         match *action {
-            Output::Correction(Vec2(x, y), plan) => {
+            Event::Correction(Vec2(x, y), plan) => {
                 let code = error_code(sample.star.status, false);
                 let (ra, dec) = plan.limited;
                 writeln!(
@@ -51,7 +51,7 @@ pub fn row(out: &mut dyn Write, sample: &ReplaySample, actions: &[Output]) -> io
                     direction(dec, "S", "N")
                 )?;
             }
-            Output::StarLost => writeln!(
+            Event::StarLost => writeln!(
                 out,
                 "{frame},{seconds:.3},\"DROP\",,,,,,,,,,,,,{mass:.0},{snr:.2},{},\"Star lost\"",
                 error_code(sample.star.status, true)

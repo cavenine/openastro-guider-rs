@@ -2,10 +2,12 @@
 from array import array
 from contextlib import closing
 from http.client import HTTPConnection
+import json
 from pathlib import Path
 import re
 import select
 import shlex
+from oracle import compile_c
 import subprocess
 import sys
 import tempfile
@@ -90,7 +92,7 @@ def probe(process, decoder):
         time_ms, *pixels = map(int, row.split())
         process.stdin.write(row + "\n")
         process.stdin.flush()
-        expect(f"frame {number} time", str(time_ms), output(process).partition(" ")[0])
+        expect(f"frame {number} time", time_ms, json.loads(output(process))["elapsed_ms"])
         tag, image = get(port, LIVE, 200, previous)
         expect(f"frame {number} ETag", f'"f{number}"', tag)
         get(port, LIVE, 304, tag)
@@ -110,8 +112,7 @@ if __name__ == "__main__":
         decoder = Path(directory) / "decode"
         flags = subprocess.check_output(["pkg-config", "--cflags", "--libs", "cfitsio", "libjpeg"],
                                         text=True, timeout=5)
-        subprocess.run(["cc", HERE / "decode.c", "-o", decoder, *shlex.split(flags)],
-                       check=True, timeout=30)
+        compile_c(decoder, HERE / "decode.c", libs=shlex.split(flags))
         with subprocess.Popen([binary, "--replay", "--port", "0"], cwd=directory,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as daemon:
             try:

@@ -1,62 +1,76 @@
 //! Replay data port. A capture name identifies only the most recently published
 //! in-memory frame. No HTTP request can open a file or change a session.
-use super::*;
+use guider_session::Frame;
 use jpeg_encoder::{ColorType, Encoder};
-use std::sync::OnceLock;
+use std::{
+    io,
+    sync::{Arc, Mutex, OnceLock},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+};
 
 #[derive(Default)]
 pub struct Images(Mutex<Option<Arc<Image>>>);
 struct Image {
     id: u64,
-    pixels: Vec<u16>,
+    frame: Frame,
     jpeg: OnceLock<Vec<u8>>,
 }
 impl Images {
-    pub fn replace(&self, id: u64, pixels: Vec<u16>) {
-        let frame = Image {
+    pub fn replace(&self, id: u64, frame: Frame) {
+        let image = Image {
             id,
-            pixels,
+            frame,
             jpeg: OnceLock::new(),
         };
-        *self.0.lock().unwrap() = Some(Arc::new(frame));
+        *self.0.lock().unwrap() = Some(Arc::new(image));
     }
 }
 impl Image {
-    fn jpeg(&self) -> &[u8] {
-        self.jpeg.get_or_init(|| {
-            let max = (*self.pixels.iter().max().unwrap()).max(1) as u32;
+    fn jpeg(&self) -> Option<&[u8]> {
+        let width = u16::try_from(self.frame.width()).ok()?;
+        let height = u16::try_from(self.frame.height()).ok()?;
+        Some(self.jpeg.get_or_init(|| {
+            let max = (*self.frame.pixels().iter().max().unwrap()).max(1) as u32;
             let gray: Vec<_> = self
-                .pixels
+                .frame
+                .pixels()
                 .iter()
                 .map(|n| (u32::from(*n) * 255 / max) as u8)
                 .collect();
             let mut data = vec![];
             Encoder::new(&mut data, 85)
-                .encode(&gray, 33, 33, ColorType::Luma)
-                .expect("fixed 33x33 replay raster into memory");
+                .encode(&gray, width, height, ColorType::Luma)
+                .expect("validated monochrome frame into memory");
             data
-        })
+        }))
     }
     fn fits(&self) -> Vec<u8> {
         // FITS primary image. BZERO maps signed big-endian words to unsigned ADU.
-        let mut data = Vec::with_capacity(5760);
+        const BLOCK: usize = 2880;
+        let width = self.frame.width().to_string();
+        let height = self.frame.height().to_string();
+        let length = BLOCK + (self.frame.pixels().len() * 2).next_multiple_of(BLOCK);
+        let mut data = Vec::with_capacity(length);
         for (keyword, value) in [
             ("SIMPLE", "T"),
             ("BITPIX", "16"),
             ("NAXIS", "2"),
-            ("NAXIS1", "33"),
-            ("NAXIS2", "33"),
+            ("NAXIS1", width.as_str()),
+            ("NAXIS2", height.as_str()),
             ("BSCALE", "1"),
             ("BZERO", "32768"),
         ] {
             data.extend(format!("{keyword:<8}= {value:>20}{:50}", "").bytes());
         }
         data.extend(b"END");
-        data.resize(2880, b' ');
-        for pixel in &self.pixels {
+        data.resize(BLOCK, b' ');
+        for pixel in self.frame.pixels() {
             data.extend((pixel ^ 0x8000).to_be_bytes());
         }
-        data.resize(5760, 0);
+        data.resize(length, 0);
         data
     }
 }
@@ -75,10 +89,18 @@ fn route(req: &httparse::Request<'_, '_>, images: &Images) -> Vec<u8> {
         return missing();
     }
     let path = req.path.unwrap();
-    let frame = images.0.lock().unwrap().clone();
-    let Some(frame) = frame else { return missing() };
+    let image = images.0.lock().unwrap().clone();
+    let Some(image) = image else { return missing() };
     if path == "/api/frame.jpg" {
-        let tag = format!("\"f{}\"", frame.id);
+        let Some(preview) = image.jpeg() else {
+            return response(
+                "413 Content Too Large",
+                "text/plain",
+                "",
+                b"JPEG dimensions exceed 65535",
+            );
+        };
+        let tag = format!("\"f{}\"", image.id);
         if req
             .headers
             .iter()
@@ -89,15 +111,10 @@ fn route(req: &httparse::Request<'_, '_>, images: &Images) -> Vec<u8> {
             )
             .into_bytes();
         }
-        return response(
-            "200 OK",
-            "image/jpeg",
-            &format!("ETag: {tag}\r\n"),
-            frame.jpeg(),
-        );
+        return response("200 OK", "image/jpeg", &format!("ETag: {tag}\r\n"), preview);
     }
-    if path == format!("/api/capture/replay-{}.fits", frame.id) {
-        return response("200 OK", "application/fits", "", &frame.fits());
+    if path == format!("/api/capture/replay-{}.fits", image.id) {
+        return response("200 OK", "application/fits", "", &image.fits());
     }
     missing()
 }

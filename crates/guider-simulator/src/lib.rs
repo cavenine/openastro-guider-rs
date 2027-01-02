@@ -47,8 +47,8 @@ impl Mount {
     }
 
     /// Frame-local random stream so missing samples never change subsequent noise.
-    pub fn render(&self, cycle: u32, seed: u32) -> Vec<u16> {
-        let mut image = vec![0; 33 * 33];
+    pub fn render(&self, cycle: u32, seed: u32, (width, height): (usize, usize)) -> Vec<u16> {
+        let mut image = vec![0; width * height];
         if matches!(cycle, 80 | 81) {
             return image;
         }
@@ -57,13 +57,15 @@ impl Mount {
             state = state.wrapping_mul(1664525).wrapping_add(1013904223);
             f64::from(state) / f64::from(u32::MAX) * 2. - 1.
         };
-        let [x, y] = self.field(cycle).map(|v| 16. + v + 0.04 * draw());
+        let (x0, y0) = ((width / 2) as f64, (height / 2) as f64);
+        let [dx, dy] = self.field(cycle);
+        let (x, y) = (x0 + dx + 0.04 * draw(), y0 + dy + 0.04 * draw());
         for j in [y.floor() as i32, y.floor() as i32 + 1] {
             for i in [x.floor() as i32, x.floor() as i32 + 1] {
                 let weight = (1. - (x - f64::from(i)).abs()) * (1. - (y - f64::from(j)).abs());
                 let counts = (40000. * weight + 2. * draw()).round() as u16;
-                if (0..33).contains(&i) && (0..33).contains(&j) {
-                    image[(33 * j + i) as usize] = counts;
+                if (0..width as i32).contains(&i) && (0..height as i32).contains(&j) {
+                    image[width * j as usize + i as usize] = counts;
                 }
             }
         }

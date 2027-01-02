@@ -15,8 +15,8 @@ cargo test --locked -p guider-recording --test timeline
 For the two extra reference checks, set GUIDER_CPP to the absolute path of a Git checkout or bare mirror containing c6a483dcfeceb6f2a3ebb637c4a261530a821b4e.
 
 ```sh
-python3 verification/fixtures/session/check.py
-cargo test --locked --test rc51 -- --ignored --nocapture
+python3 scripts/check.py --only session
+python3 scripts/check.py --only rc51
 ```
 
 ## What each input can prove

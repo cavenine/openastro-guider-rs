@@ -1,5 +1,6 @@
 //! RS-001. Resist direction changes until recent motion supports a reversal.
 
+use crate::AxisController;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Veto {
     None,
@@ -38,11 +39,6 @@ impl ResistSwitch {
         }
     }
 
-    pub fn reset(&mut self) {
-        self.direction = 0;
-        self.history.fill(0.0);
-    }
-
     pub fn history(&self) -> &[f64; 10] {
         &self.history
     }
@@ -61,7 +57,7 @@ impl ResistSwitch {
     }
 
     /// Consume one finite projected axis offset, in pixels.
-    pub fn correct(&mut self, offset_px: f64) -> Decision {
+    pub fn correct_with_veto(&mut self, offset_px: f64) -> Decision {
         self.history.rotate_left(1);
         self.history[9] = offset_px;
         let side = offset_px.signum() as i8;
@@ -113,5 +109,14 @@ impl ResistSwitch {
         } else {
             Veto::Overshoot
         }
+    }
+}
+impl AxisController for ResistSwitch {
+    fn reset(&mut self) {
+        self.direction = 0;
+        self.history.fill(0.0);
+    }
+    fn correct(&mut self, offset_px: f64) -> f64 {
+        self.correct_with_veto(offset_px).correction_px
     }
 }

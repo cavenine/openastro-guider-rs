@@ -8,8 +8,8 @@ Run from the project root. Set GUIDER_CPP to an existing checkout or bare mirror
 
 ```sh
 cargo test --locked -p guider-simulator
-GUIDER_CPP="$PWD/target/fork.git" python3 verification/fixtures/session/check.py
-GUIDER_CPP="$PWD/target/fork.git" python3 verification/fixtures/simulation/check.py
+GUIDER_CPP="$PWD/target/fork.git" python3 scripts/check.py --only session
+GUIDER_CPP="$PWD/target/fork.git" python3 scripts/check.py --only simulation
 python3 scripts/check_negative.py
 ```
 

@@ -1,7 +1,7 @@
 use guider_image::Frame;
 use guider_stars::{
     Search, Star, Status,
-    field::{Estimate, Field, Point as P},
+    field::{Estimate, Field, Vec2 as P},
 };
 fn star(p: P, snr: f64) -> Star {
     Star {

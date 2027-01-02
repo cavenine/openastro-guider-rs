@@ -1,20 +1,19 @@
 """DESI-001. Keep source and generated observations separate from reviewed fixtures."""
 
-import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import subprocess
 import tempfile
-from urllib.request import urlopen
 
 from astropy.io import fits
 import numpy as np
 import phd_star_reference
 import star_reference
 
-ROOT = star_reference.ROOT
+from oracle import ROOT, verified
+from ignored_test import run_ignored
+
 FIXTURE = ROOT / "verification/fixtures/desi"
 CACHE = ROOT / "target/guide-search"
 WORK = ROOT / "target/desi"
@@ -25,31 +24,8 @@ FIELDS = ("status", "x", "y", "peak", "mass", "snr", "hfd", "found")
 
 def fetch(name, size, digest):
     path = CACHE / name
-    if not path.exists():
-        with urlopen(BASE + name, timeout=60) as response:
-            data = response.read(size + 1)
-    else:
-        data = path.read_bytes()
-    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"DESI-001 unexpected input {name}")
-    if not path.exists():
-        path.write_bytes(data)
+    verified(path, BASE + name, digest, size)
     return path
-
-
-def fork_source(path):
-    digests = {
-        "src/star_find_core.cpp": "12a01e9b52c54489eae4f3980578d800e319c0ea6e3372b1a927b80a3f3185ca",
-        "src/star_find_core.h": "07a8aa1de525997bf162c480130a2d24aa4673ae0d818ca10b37545c00725e11",
-    }
-    url = (
-        f"https://raw.githubusercontent.com/open-astro/openastro-guider/{star_reference.PIN}/{path}"
-    )
-    with urlopen(url, timeout=30) as response:
-        data = response.read(100_000)
-    if hashlib.sha256(data).hexdigest() != digests[path]:
-        raise ValueError(f"Unexpected source digest for {path}")
-    return data
 
 
 def samples():
@@ -140,30 +116,12 @@ def main():
     with tempfile.TemporaryDirectory(dir=WORK) as temp:
         tmp = Path(temp)
         (tmp / "all.u16le").write_bytes(pixels)
-        subprocess.run(
-            [
-                "cargo",
-                "test",
-                "--locked",
-                "-p",
-                "guider-stars",
-                "--test",
-                "desi",
-                "--",
-                "--ignored",
-                "--exact",
-                "full_sequence",
-            ],
-            check=True,
-            cwd=ROOT,
-            timeout=120,
-            env=dict(os.environ, DESI_WORK=str(tmp)),
-        )
+        run_ignored("guider-stars", "desi", "full_sequence", env={"DESI_WORK": str(tmp)})
         rust = json.loads((tmp / "rust.json").read_bytes())
         masked = iter(json.loads((tmp / "masked.json").read_bytes()))
         experiment = []
         corrections = []
-        fork = star_reference.build(tmp, fork_source)
+        fork = star_reference.build(tmp)
         upstream = phd_star_reference.build(tmp)
         rows = []
         subset = []

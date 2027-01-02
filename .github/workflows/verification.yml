@@ -31,10 +31,8 @@ jobs:
         run: |
           rustup default stable
           rustup component add rustfmt clippy
-      - name: Verify guiding cases and the C++ reference
-        run: python3 scripts/check.py
-      - name: Require deliberate mismatch detection and recovery
-        run: python3 scripts/check_negative.py
+      - name: Verify workspace, reference pilots and deliberate mismatch recovery
+        run: python3 scripts/check.py --fetch
       - name: Extended coverage and resilience checks
         if: inputs.extended
         run: |

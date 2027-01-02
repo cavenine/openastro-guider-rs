@@ -1,4 +1,6 @@
-use super::*;
+use super::Endpoint;
+use guider_equipment::{Clock, Device, Direction, Error, Mount, Reply, Result, Rotation, Rotator};
+use std::net::SocketAddr;
 
 pub struct AlpacaMount(Endpoint);
 impl AlpacaMount {
@@ -86,7 +88,7 @@ impl AlpacaRotator {
     fn sample(&mut self, profile_reverse: bool) -> Result<Rotation> {
         let deg = match self.angle("mechanicalposition") {
             Ok(n) => n,
-            Err(Error::Driver(1024) | Error::Http(400 | 404)) => {
+            Err(Error::Unsupported | Error::Http(400 | 404)) => {
                 return self.angle("position").map(Rotation::SkyOnly);
             }
             Err(Error::Driver(n))
@@ -97,7 +99,7 @@ impl AlpacaRotator {
             Err(e) => return Err(e),
         };
         let driver_reverse = match self.0.flag("reverse") {
-            Err(Error::Driver(1024) | Error::Http(400 | 404)) => false,
+            Err(Error::Unsupported | Error::Http(400 | 404)) => false,
             other => other?,
         };
         Ok(Rotation::Mechanical {

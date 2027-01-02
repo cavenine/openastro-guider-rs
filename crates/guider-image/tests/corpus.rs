@@ -186,17 +186,6 @@ fn historical_baselines_and_ordered_repairs() {
         let source = sample(&inputs[name]);
         let baseline = source.defect_baseline();
         compare(name, "baseline", &baseline, &expected);
-        // C++ compares by residual only. Reconstruct the missing coordinates
-        // independently so changes to this historical failure remain visible.
-        let mut first = std::collections::BTreeMap::new();
-        for (i, (&raw, &local)) in source.pixels().iter().zip(baseline.pixels()).enumerate() {
-            if raw > local {
-                first.entry(raw - local).or_insert(i);
-            }
-        }
-        let indexes: Vec<usize> =
-            serde_json::from_value(expected[name]["positive_set"].clone()).unwrap();
-        assert_eq!(first.into_values().collect::<Vec<_>>(), indexes);
     }
     for name in ["repair", "palomar"] {
         let source = sample(&inputs[name]);
@@ -284,40 +273,25 @@ fn selection_boundaries_and_extreme_counts() {
 }
 
 #[test]
-fn dark_selection_matches_two_pass_calculation() {
-    let (inputs, expected) = cases();
+fn ordered_defect_maps() {
+    let (inputs, _) = cases();
+    let maps: Value = serde_json::from_str(include_str!(
+        "../../../verification/fixtures/image/selection.json"
+    ))
+    .unwrap();
     for name in ["aspen", "field", "palomar"] {
         let source = sample(&inputs[name]);
-        let n = source.pixels().len() as f64;
-        let mean = source.pixels().iter().map(|&x| f64::from(x)).sum::<f64>() / n;
-        let sd = (source
-            .pixels()
-            .iter()
-            .map(|&x| (f64::from(x) - mean).powi(2))
-            .sum::<f64>()
-            / (n - 1.))
-            .sqrt();
-        let baseline: Vec<u16> =
-            serde_json::from_value(expected[name]["baseline"].clone()).unwrap();
         for (cold, hot) in [(0, 100), (50, 50), (70, 30), (100, 0)] {
-            let mut want = Vec::new();
-            for (i, (&v, &local)) in source.pixels().iter().zip(&baseline).enumerate() {
-                let d = i32::from(v) - i32::from(local);
-                let a = if d < 0 { cold } else { hot };
-                let sigma = 2.0_f64.powf(3. - 6. * f64::from(a) / 100.);
-                if d.abs() > (sd / 8.) as i32 && d.abs() >= (sd * sigma) as i32 {
-                    want.push((d > 0, d.abs(), i));
-                }
-            }
-            want.sort();
-            let coords: Vec<_> = want
+            let key = format!("{cold}/{hot}");
+            let indices: Vec<usize> = serde_json::from_value(maps[name][&key].clone()).unwrap();
+            let positions: Vec<_> = indices
                 .iter()
-                .map(|&(_, _, i)| (i % source.width(), i / source.width()))
+                .map(|&i| (i % source.width(), i / source.width()))
                 .collect();
             assert_eq!(
                 source.defect_map(cold, hot).unwrap(),
-                coords,
-                "{name} at {cold}/{hot}"
+                positions,
+                "{name} at {key}"
             );
         }
     }

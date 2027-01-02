@@ -1,10 +1,10 @@
-use guider_protocol::{Setup, Snapshot};
+use guider_protocol::{Setup, Snapshot, Target};
 use serde_json::{Value, json};
 
 fn rpc(s: &mut Setup, method: &str, params: Value) -> Value {
     let request = json!({"method":method,"params":params,"id":"client"});
-    Snapshot::default()
-        .dispatch(request.to_string().as_bytes(), Some(s))
+    Target::Simulator(s)
+        .dispatch(&Snapshot::default(), request.to_string().as_bytes())
         .unwrap()
 }
 #[test]
@@ -24,7 +24,7 @@ fn settings_survive_clients() {
     ] {
         assert_eq!(rpc(&mut s, name, json!([]))["result"], value);
     }
-    let responses=Snapshot::default().dispatch(br#"[{"method":"set_exposure","params":[2000]},{"method":"set_dec_guide_mode","params":{"mode":"North"},"id":1},{"method":"get_exposure","id":2}]"#,Some(&mut s)).unwrap();
+    let responses=Target::Simulator(&mut s).dispatch(&Snapshot::default(),br#"[{"method":"set_exposure","params":[2000]},{"method":"set_dec_guide_mode","params":{"mode":"North"},"id":1},{"method":"get_exposure","id":2}]"#).unwrap();
     assert_eq!(
         responses,
         json!([{"jsonrpc":"2.0","id":1,"result":0},{"jsonrpc":"2.0","id":2,"result":2000}])
@@ -65,8 +65,11 @@ fn settings_survive_clients() {
         false
     );
     assert!(
-        Snapshot::default()
-            .respond(br#"{"method":"set_connected","params":[true],"id":1}"#)
+        Target::ReadOnly
+            .dispatch(
+                &Snapshot::default(),
+                br#"{"method":"set_connected","params":[true],"id":1}"#
+            )
             .unwrap()["error"]
             .is_object()
     );

@@ -1,3 +1,4 @@
+use guider_algorithms::AxisController;
 use guider_algorithms::Hysteresis;
 use proptest::prelude::*;
 use serde_json::Value;

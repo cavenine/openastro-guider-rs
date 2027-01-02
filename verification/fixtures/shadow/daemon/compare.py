@@ -4,7 +4,7 @@ if not __debug__:
     raise SystemExit("Verification requires Python assertions")
 
 import json
-import os
+from ignored_test import run_ignored
 from pathlib import Path
 import statistics
 import subprocess as sp
@@ -17,25 +17,7 @@ assert (live / "live").is_file() and (live / "partial").is_file()
 results = []
 for role, work in [("control", control), ("restart", live)]:
     sp.run([sys.executable, here / "inspect_trace.py", work], check=True, timeout=15)
-    sp.run(
-        [
-            "cargo",
-            "test",
-            "--locked",
-            "-p",
-            "guider-shadow",
-            "--test",
-            "daemon",
-            "fresh_daemon",
-            "--",
-            "--ignored",
-            "--exact",
-        ],
-        check=True,
-        cwd=here.parents[3],
-        timeout=180,
-        env=dict(os.environ, SHADOW_TRIAL_DIR=str(work)),
-    )
+    run_ignored("guider-shadow", "daemon", "fresh_daemon", env={"SHADOW_TRIAL_DIR": str(work)})
     data = json.loads((work / "timing.json").read_text())
     for key in ("copy_ns", "decision_ns"):
         values = data[key]

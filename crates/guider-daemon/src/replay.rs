@@ -1,15 +1,21 @@
 //! Offline frame input. Never issue equipment calls. A pulse gets an immediate
 //! simulated completion at the frame timestamp, independent of transport time.
-use super::*;
+use crate::{Hub, utc_ms};
 use guider_protocol::ReplaySample;
+use guider_protocol::Snapshot;
 use guider_protocol::log;
-use guider_session::{Config, Frame, Input, Output, Reply, Session};
+use guider_session::{Config, Event, Frame, Input, Reply, Request, Session};
 use std::io::{BufRead, BufWriter, Write};
+use std::{io, sync::Arc};
 
 fn invalid() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        "expected increasing milliseconds and 33x33 u16 pixels while capturing",
+        format!(
+            "expected increasing milliseconds and {}x{} u16 pixels while capturing",
+            Config::REFERENCE_SIZE.0,
+            Config::REFERENCE_SIZE.1
+        ),
     )
 }
 fn parse(line: &str) -> io::Result<(u64, Frame)> {
@@ -22,7 +28,8 @@ fn parse(line: &str) -> io::Result<(u64, Frame)> {
         .map(str::parse)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| invalid())?;
-    let image = Frame::new(33, 33, pixels, 65535).map_err(|_| invalid())?;
+    let (width, height) = Config::REFERENCE_SIZE;
+    let image = Frame::new(width, height, pixels, 65535).map_err(|_| invalid())?;
     Ok((ms, image))
 }
 pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
@@ -33,7 +40,7 @@ pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
     let mut view = Snapshot::default();
     let config = Config::reference();
     let mut session = Session::new(config);
-    let mut actions = session.step(0, Input::Guide);
+    let mut request = session.step(0, Input::Guide).request;
     let mut last = 0;
     for (i, row) in io::stdin().lock().lines().enumerate() {
         let (ms, image) = parse(&row?)?;
@@ -41,13 +48,16 @@ pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
             return Err(invalid());
         }
         last = ms;
-        let Some(Output::Capture(id, _)) = actions.last() else {
+        let Some(Request::Capture(id, ..)) = request else {
             return Err(invalid());
         };
-        let pixels = image.pixels().to_vec();
-        actions = session.step(ms, Input::Image(*id, image));
-        while let Some(Output::Pulse(id, ..)) = actions.last() {
-            actions.extend(session.step(ms, Input::Move(*id, Reply::Observed)));
+        let step = session.step(ms, Input::Image(id, image.clone()));
+        let mut actions = step.events;
+        request = step.request;
+        while let Some(Request::Pulse(id, ..)) = request {
+            let completed = session.step(ms, Input::Move(id, Reply::Observed));
+            actions.extend(completed.events);
+            request = completed.request;
         }
         let sample = ReplaySample {
             frame: i as u64 + 1,
@@ -61,9 +71,23 @@ pub fn run(hub: Arc<Hub>, file: Option<std::fs::File>) -> io::Result<()> {
             log::row(out, &sample, &actions)?;
         }
         let events = view.replay(&hub.host, utc_ms(), sample, &actions);
-        hub.images.replace(i as u64 + 1, pixels);
+        hub.images.replace(i as u64 + 1, image);
         hub.publish(view, events);
-        println!("{ms} {actions:?}");
+        let pulse_ms = actions
+            .iter()
+            .find_map(|e| match e {
+                Event::Correction(_, plan) => Some(plan.limited),
+                _ => None,
+            })
+            .unwrap_or_default();
+        println!(
+            "{}",
+            serde_json::json!({
+                "elapsed_ms":ms,
+                "pulse_ms":pulse_ms,
+                "star_lost":actions.contains(&Event::StarLost)
+            })
+        );
     }
     if let Some(out) = &mut log {
         let seconds = i64::try_from(last / 1000).unwrap() + 946684800;

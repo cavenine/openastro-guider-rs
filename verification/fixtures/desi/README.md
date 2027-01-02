@@ -47,7 +47,7 @@ For all frames use a C++17 compiler, Rust and network access. Tested with Python
 ```sh
 uv venv --python 3.14 target/desi-venv
 uv pip install --python target/desi-venv/bin/python astropy==8.0.3 numpy==2.6.0
-target/desi-venv/bin/python scripts/desi.py
+target/desi-venv/bin/python scripts/check.py --only desi --fetch
 ```
 
 The [runner](../../../scripts/desi.py) checks SHA-256 digests of DESI files and C++ sources before use. It caches images and metadata in `target/guide-search`, builds both references in temporary storage and writes `measurements.json`, `summary.json` and candidate fixtures under `target/desi`. It checks the committed samples without updating them.

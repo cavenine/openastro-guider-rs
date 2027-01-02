@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Centroids, SNR, HFD, star selection, multi-star tracking"
 
 [dependencies]
+guider-types = { path = "../guider-types" }
 guider-image = { version = "0.0.0", path = "../guider-image" }
 libm = "0.2"
 

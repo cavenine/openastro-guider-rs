@@ -1,3 +1,4 @@
+use guider_session::Config;
 use guider_simulator::*;
 
 #[test]
@@ -31,11 +32,11 @@ fn slack_carries_over_and_stiction_applies_after_take_up() {
 #[test]
 fn seeded_sensor_has_true_blanks_and_bounded_counts() {
     let a = Mount::default();
-    let pixels = a.render(1, 7);
-    assert_eq!(pixels, a.render(1, 7));
-    assert_ne!(pixels, a.render(1, 8));
-    assert_eq!(a.render(80, 7), vec![0; 1089]);
-    assert_eq!(a.render(81, 7), vec![0; 1089]);
+    let pixels = a.render(1, 7, Config::REFERENCE_SIZE);
+    assert_eq!(pixels, a.render(1, 7, Config::REFERENCE_SIZE));
+    assert_ne!(pixels, a.render(1, 8, Config::REFERENCE_SIZE));
+    assert_eq!(a.render(80, 7, Config::REFERENCE_SIZE), vec![0; 1089]);
+    assert_eq!(a.render(81, 7, Config::REFERENCE_SIZE), vec![0; 1089]);
     let total: i32 = pixels.iter().map(|&n| i32::from(n)).sum();
     assert!((39990..=40010).contains(&total));
 }
@@ -45,6 +46,6 @@ fn excursions_do_not_wrap_across_sensor_edges() {
     for pulse in [[5000, 0], [0, -5000]] {
         let mut m = Mount::default();
         m.apply(pulse);
-        assert_eq!(m.render(0, 1), vec![0; 1089]);
+        assert_eq!(m.render(0, 1, Config::REFERENCE_SIZE), vec![0; 1089]);
     }
 }

@@ -1,10 +1,12 @@
 # OpenAstro Guider RS · Project status
 
-**Updated January 1, 2027 · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
+**Updated January 1, 2027 · Architecture hardening · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. ARA now drives a [simulated guiding session](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) through Rust and AlpacaBridge. The trial uses a fixed star and calibration. [ARA’s full tuning wizard](verification/ara-wizard-review.md) still needs measured calibration and assistant support. No physical equipment has been tested.
 
-**Next up** — Use the [field checklist](verification/field-night.md) with C++ during normal imaging. Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
+**Next up** — The [architecture hardening changes](verification/architecture-hardening.md) address the [external review](verification/architecture-hardening-review.md). The owner authorized a local commit only. New production integrations are on hold.
+
+**Field evidence** — Use the [field checklist](verification/field-night.md) with C++ during normal imaging. Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -33,6 +35,8 @@
 
 ## Major milestones
 
+- [x] **Architecture hardening** · [Implementation, verification and independent agent review](verification/architecture-hardening.md) completed locally.
+- [x] **Local commit authorized** · Push and production integration remain on hold.
 - [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
 - [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
 - [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
@@ -60,24 +64,25 @@ Alpha, Beta and general availability are proposed release targets. The [design](
 
 ## Test coverage
 
-**4522 of 4522 measured Rust lines and 1094 of 1094 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulated equipment control, the closed-loop model and passive comparison. These counts exclude C#, Python, C++ and test drivers.
+**4880 of 4880 measured Rust lines and 1046 of 1046 measured branch outcomes executed.** This covers seven guide algorithms, image processing, star tracking, calibration, session replay, simulated equipment, the Guiding Assistant pilot, the daemon with simulated equipment control, the closed-loop model and passive comparison. These counts exclude C#, Python, C++ and test drivers.
 
 | Measure | Local result | Target |
 |---|---|---|
-| Workspace lines | 4522/4522 · 100% | At least 95% with no regression |
+| Workspace lines | 4880/4880 · 100% | At least 95% with no regression |
 | [Hysteresis](crates/guider-algorithms/tests/hysteresis.rs) | 29/29 lines · 2/2 branch outcomes · 10/10 reviewed outputs | All algorithm lines and branches |
-| [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 73/73 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
+| [ResistSwitch](crates/guider-algorithms/tests/resist_switch.rs) | 76/76 lines · 20/20 branch outcomes · 92/92 observations | Preserve direction, decision and ten-sample history |
 | [Identity, Lowpass, Lowpass2 and ZFilter](verification/fixtures/filters/implementation-review.md) | 164/164 lines · 22/22 branch outcomes · 453/453 observations | Match corrections and reset behavior |
 | [Predictive PEC](verification/phase2-review.md) | 297/297 lines · 58/58 branch outcomes · 141/141 steps | Match the short trace and learn across rollover |
-| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 424/424 lines · 106/106 branch outcomes · 27 focused tests | Verify observed state and recovery under faults |
-| [Session decisions and replay](verification/fixtures/session/README.md) | 528/528 lines · 166/166 branch outcomes · 24 focused tests | Compare ordered requests, events and interruption behavior |
-| [Calibration](verification/fixtures/calibration/README.md) | 751/751 lines · 222/222 branch outcomes · 30 tests | All measured lines, branches and approved cases |
-| [Star measurements](verification/fixtures/stars/README.md) | 623/623 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
+| [Shared types](crates/guider-types/src/lib.rs) | 35/35 lines · no instrumented branches | Preserve geometry and device contracts |
+| [Alpaca and session worker](verification/fixtures/alpaca/README.md) | 436/436 lines · 106/106 branch outcomes · 42 focused tests | Verify observed state and recovery under faults |
+| [Session decisions and replay](verification/fixtures/session/README.md) | 623/623 lines · 138/138 branch outcomes · 30 focused tests | Compare ordered requests, events and interruption behavior |
+| [Calibration](verification/fixtures/calibration/README.md) | 764/764 lines · 210/210 branch outcomes · 32 tests | All measured lines, branches and approved cases |
+| [Star measurements](verification/fixtures/stars/README.md) | 608/608 lines · 216/216 branch outcomes | All measured lines and reviewed outputs |
 | [Image processing](crates/guider-image/tests/corpus.rs) | 270/270 lines · 46/46 branch outcomes | All lines and reviewed pixels |
 | [Guiding Assistant](crates/guider-core/tests/assistant.rs) | 80/80 lines · 18/18 branch outcomes · 4/4 reviewed cases | Termination and correct recommendations |
-| [Daemon and protocol](verification/rpc-review.md) | 1090/1090 lines · 164/164 branch outcomes · 25 focused tests | Verify client isolation, wire behavior and compatibility |
-| [Closed-loop simulator](verification/fixtures/simulation/README.md) | 53/53 lines · 10/10 branch outcomes · 960 matching pulse pairs | Match the fork and satisfy independent performance limits |
-| [Passive observer](verification/fixtures/shadow/README.md) | 140/140 lines · 44/44 branch outcomes · five process tests | Compare complete captures and reject ambiguous records |
+| [Daemon and protocol](verification/rpc-review.md) | 1251/1251 lines · 156/156 branch outcomes · 43 focused tests | Verify client isolation, wire behavior and compatibility |
+| [Closed-loop simulator](verification/fixtures/simulation/README.md) | 54/54 lines · 10/10 branch outcomes · 960 matching pulse pairs | Match the fork and satisfy independent performance limits |
+| [Passive observer](verification/fixtures/shadow/README.md) | 193/193 lines · 44/44 branch outcomes · five process tests | Compare complete captures and reject ambiguous records |
 | Phase 1 pilot cases | 2 of 2 pass locally and in CI | Both locally and in CI |
 | Guide algorithm mutation tests | Prior run caught 51/51 compilable changes · [11/11 targeted Phase 2 changes caught](verification/phase2.md#verification-controls) | Investigate survivors |
 | [Image mutation tests](verification/fixtures/image/README.md#rust-comparison) | 14 caught · 1 equivalent | Investigate survivors |
@@ -288,6 +293,7 @@ Track experiments by ID in the [work queue](verification/README.md#future-invest
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2027-01-01 | Addressed the external review. The session reports delivered corrections. Tests cover cancellation, failed camera aborts and queued requests during shutdown. The owner authorized a local commit only. | [Architecture hardening](verification/architecture-hardening.md) |
 | 2027-01-01 | [Real image comparisons](verification/fixtures/desi/README.md) and [offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed. Keep Phase 10 open for synchronized field evidence. |
 | 2027-01-01 | The fixed simulator passed with local x86-64 and remote ARM64 Bridge processes. Keep Alpha pending until saved captures, profile control and migration are verified. | [ARA trial](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) · [Review](verification/alpha-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53102682745) |
 | 2027-01-01 | Begin Phase 11 simulation while Phase 10 awaits field observations. Keep hardware control with C++. | [Stop rehearsal](verification/trial-stop-review.md) · [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) |

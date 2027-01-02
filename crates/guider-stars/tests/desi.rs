@@ -1,4 +1,5 @@
 //! Same 50 × 50 pixels and fixed seed for all three finders.
+mod support;
 use guider_image::Frame;
 use guider_stars::Search;
 use serde_json::{Value, json};
@@ -32,7 +33,7 @@ fn measure(bytes: &[u8], mask: bool) -> Vec<Value> {
             };
             let star = search.measure(&frame, None, 25, 25);
             json!([
-                format!("{:?}", star.status),
+                support::status_label(star.status),
                 star.x,
                 star.y,
                 star.peak,

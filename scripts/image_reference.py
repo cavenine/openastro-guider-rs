@@ -1,21 +1,17 @@
 """Replay isolated pinned C++ pixel kernels without camera or GUI libraries."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-REF = ROOT / "verification/reference"
+from oracle import REF, ROOT, compile_cpp, pinned
+
 CASES = ROOT / "verification/fixtures/image"
-PIN = json.loads((REF / "source.json").read_text())["revision"]
 
 
 def kernels():
     def read(ext):
-        return subprocess.check_output(
-            ["git", "-C", os.getenv("GUIDER_CPP", ROOT.parent / "openastro-guider"),
-             "show", f"{PIN}:src/image_math.{ext}"], timeout=15, text=True)
+        return pinned("historical", f"src/image_math.{ext}").decode().replace("\r\n", "\n")
 
     cpp = read("cpp")
     header = read("h")
@@ -50,8 +46,7 @@ if __name__ == "__main__":
         tmp = Path(folder)
         (tmp / "kernels.inc").write_text(kernels())
         binary = tmp / "image"
-        subprocess.run([os.getenv("CXX", "c++"), "-std=c++17", "-O2", "-I", tmp,
-                        REF / "image.cpp", "-o", binary], timeout=60, check=True)
+        compile_cpp(binary, REF / "image.cpp", includes=[tmp])
         results = {name: run(binary, case) for name, case in cases.items()}
     out = ROOT / "verification/reports/image.json"
     out.parent.mkdir(exist_ok=True)

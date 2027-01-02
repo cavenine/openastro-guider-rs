@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import subprocess as sp
 import tempfile
-from capture import compile_reference
+import sys
+from session_kernel import compile_reference
+from oracle import compile_c
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -72,11 +74,7 @@ def verify(command, data, frames=6, lost=1, pulses=8):
 
 with tempfile.TemporaryDirectory() as tmp:
     launcher = Path(tmp) / "isolate"
-    sp.run(
-        ["cc", "-Wall", "-Werror", HERE / "isolate.c", "-lseccomp", "-o", launcher],
-        check=True,
-        timeout=30,
-    )
+    compile_c(launcher, HERE / "isolate.c", libs=["-lseccomp"])
     sp.run(
         [
             "cargo",
@@ -103,7 +101,7 @@ with tempfile.TemporaryDirectory() as tmp:
         stalled.stdin.write(expected[:500])
         stalled.stdin.flush()
         capture = sp.check_output(
-            ["python3", HERE / "capture.py"], cwd=ROOT, text=True, timeout=110
+            [sys.executable, HERE / "capture.py"], cwd=ROOT, text=True, timeout=110
         )
         print(capture.splitlines()[0])
         assert stalled.poll() is None

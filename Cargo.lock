@@ -140,6 +140,9 @@ dependencies = [
 [[package]]
 name = "guider-calibration"
 version = "0.0.0"
+dependencies = [
+ "guider-types",
+]
 
 [[package]]
 name = "guider-core"
@@ -149,6 +152,7 @@ dependencies = [
  "guider-calibration",
  "guider-image",
  "guider-stars",
+ "guider-types",
  "serde_json",
 ]
 
@@ -172,8 +176,8 @@ dependencies = [
 name = "guider-equipment"
 version = "0.0.0"
 dependencies = [
- "guider-calibration",
  "guider-image",
+ "guider-types",
 ]
 
 [[package]]
@@ -206,6 +210,7 @@ dependencies = [
  "guider-core",
  "guider-equipment",
  "guider-image",
+ "guider-types",
 ]
 
 [[package]]
@@ -230,6 +235,7 @@ name = "guider-stars"
 version = "0.0.0"
 dependencies = [
  "guider-image",
+ "guider-types",
  "libm",
  "serde_json",
 ]

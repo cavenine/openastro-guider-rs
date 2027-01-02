@@ -1,7 +1,9 @@
 //! Local star measurements on calibrated 16-bit frames. All positions and
 //! diameters use camera pixels. SNR uses the historical nominal gain.
-use guider_image::Frame;
+pub mod field;
 mod sky;
+pub mod tracking;
+use guider_image::Frame;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -282,5 +284,3 @@ fn diameter(aperture: &[(f64, f64, f64)], peak: &Peak, star: &Star) -> f64 {
     }
     2. * previous
 }
-pub mod field;
-pub mod tracking;

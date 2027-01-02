@@ -1,39 +1,10 @@
 //! Displacement from an accepted primary and an ordered set of secondary seeds.
 //! Positions are camera pixels. Supply finite positions and positive SNR.
 use crate::Star;
-use std::ops::{Add, Mul, Sub};
-
-#[derive(Default, Clone, Copy, Debug, PartialEq)]
-pub struct Point(pub f64, pub f64);
-impl Point {
-    pub fn squared(self) -> f64 {
-        self.0 * self.0 + self.1 * self.1
-    }
-    fn length(self) -> f64 {
-        self.0.hypot(self.1)
-    }
-}
-impl Add for Point {
-    type Output = Self;
-    fn add(self, q: Self) -> Self {
-        Self(self.0 + q.0, self.1 + q.1)
-    }
-}
-impl Sub for Point {
-    type Output = Self;
-    fn sub(self, q: Self) -> Self {
-        Self(self.0 - q.0, self.1 - q.1)
-    }
-}
-impl Mul<f64> for Point {
-    type Output = Self;
-    fn mul(self, q: f64) -> Self {
-        Self(self.0 * q, self.1 * q)
-    }
-}
+pub use guider_types::Vec2;
 
 pub struct Estimate {
-    pub offset: Point,
+    pub offset: Vec2,
     /// Includes the primary and every successful find, even a discarded hot pixel.
     pub found: usize,
     /// Number in the reported offset, one during fallback.
@@ -43,16 +14,16 @@ pub struct Estimate {
 
 #[derive(Default)]
 struct Noise {
-    last: Option<([Point; 3], bool)>,
+    last: Option<([Vec2; 3], bool)>,
     steps: u64,
     power: [f64; 3],
     kept: u64,
     variance: f64,
 }
 impl Noise {
-    fn add(&mut self, now: [Point; 3], used: bool) {
+    fn add(&mut self, now: [Vec2; 3], used: bool) {
         if let Some((prev, kept)) = self.last.replace((now, used)) {
-            let delta: [Point; 3] = std::array::from_fn(|i| now[i] - prev[i]);
+            let delta: [Vec2; 3] = std::array::from_fn(|i| now[i] - prev[i]);
             self.steps += 1;
             for (mean, d) in self.power.iter_mut().zip(delta) {
                 *mean += (d.squared() - *mean) / self.steps.min(30) as f64;
@@ -82,27 +53,27 @@ struct Track {
     misses: u8,
 }
 struct Secondary {
-    separation: Point,
-    last: Option<Point>,
-    reference: Point,
-    offset: Point,
+    separation: Vec2,
+    last: Option<Vec2>,
+    reference: Vec2,
+    offset: Vec2,
     frames: u8,
     zeros: u8,
     track: Track,
 }
 impl Secondary {
-    fn reset(&mut self, at: Point, offset: Point, frames: u8) {
+    fn reset(&mut self, at: Vec2, offset: Vec2, frames: u8) {
         self.reference = at;
         self.offset = offset;
         self.frames = frames;
     }
-    fn reject(&mut self, d: Point, count: usize) -> bool {
+    fn reject(&mut self, d: Vec2, count: usize) -> bool {
         if d.0 == 0. || d.1 == 0. {
             self.zeros += 1;
         } else {
             self.zeros = self.zeros.saturating_sub(1);
         }
-        d == Point::default() || self.zeros == 5 || (count > 2 && self.track.noise.fixed())
+        d == Vec2::default() || self.zeros == 5 || (count > 2 && self.track.noise.fixed())
     }
 }
 
@@ -133,9 +104,9 @@ pub struct Field {
 
 struct Sample {
     id: Option<usize>,
-    position: Point,
-    motion: Point,
-    offset: Point,
+    position: Vec2,
+    motion: Vec2,
+    offset: Vec2,
     weight: f64,
     used: bool,
 }
@@ -144,7 +115,7 @@ fn median(mut v: Vec<f64>) -> f64 {
     (v[(v.len() - 1) / 2] + v[v.len() / 2]) / 2.
 }
 impl Field {
-    pub fn new(primary: Point, seeds: &[Point]) -> Self {
+    pub fn new(primary: Vec2, seeds: &[Vec2]) -> Self {
         let stars = seeds
             .iter()
             .map(|&reference| {
@@ -152,7 +123,7 @@ impl Field {
                     separation: reference - primary,
                     last: Some(reference),
                     reference,
-                    offset: Point::default(),
+                    offset: Vec2::default(),
                     frames: 20,
                     zeros: 0,
                     track: Track::default(),
@@ -185,10 +156,10 @@ impl Field {
     pub fn refine(
         &mut self,
         primary: Star,
-        lock: Point,
-        find: &mut dyn FnMut(usize, Point) -> Option<Star>,
+        lock: Vec2,
+        find: &mut dyn FnMut(usize, Vec2) -> Option<Star>,
     ) -> Estimate {
-        let pos = Point(primary.x, primary.y);
+        let pos = Vec2(primary.x, primary.y);
         let p = pos - lock;
         let mut result = Estimate {
             offset: p,
@@ -207,13 +178,13 @@ impl Field {
         }
         let reset = self.moved && !self.stabilizing;
         let mut count = 1 + self.stars.iter().flatten().count();
-        if self.stabilizing || reset || count == 1 || p == Point::default() {
+        if self.stabilizing || reset || count == 1 || p == Vec2::default() {
             self.primary.noise.last = None;
             for (i, slot) in self.stars.iter_mut().enumerate() {
                 if let Some(s) = slot {
                     s.track.noise.last = None;
                     if reset {
-                        s.last = detected(find(i, pos + s.separation)).map(|a| Point(a.x, a.y));
+                        s.last = detected(find(i, pos + s.separation)).map(|a| Vec2(a.x, a.y));
                         s.frames = 0;
                     }
                 }
@@ -238,13 +209,13 @@ impl Field {
                 continue;
             }
             let star = detected(find(i, s.last.unwrap_or(pos + s.separation)));
-            s.last = star.map(|a| Point(a.x, a.y));
+            s.last = star.map(|a| Vec2(a.x, a.y));
             let Some(a) = star else {
                 s.track.noise.last = None;
                 continue;
             };
             result.found += 1;
-            let position = Point(a.x, a.y);
+            let position = Vec2(a.x, a.y);
             if s.frames == 0 {
                 s.reset(position, p, 1);
                 continue;
@@ -269,7 +240,7 @@ impl Field {
     }
     fn combine(&mut self, samples: &mut [Sample], sigma: f64, result: &mut Estimate) {
         let p = result.offset;
-        let center = Point(
+        let center = Vec2(
             median(samples.iter().map(|a| a.offset.0).collect()),
             median(samples.iter().map(|a| a.offset.1).collect()),
         );
@@ -284,7 +255,7 @@ impl Field {
             median(radii.clone()) / 1.1774
         };
         let mut weight = 0.;
-        let mut sum = Point::default();
+        let mut sum = Vec2::default();
         let mut contributors = 0;
         for (a, r) in samples.iter_mut().zip(radii) {
             let tolerance = 4. * self.track(a.id).noise.sigma(spread).max(0.02);
@@ -296,7 +267,7 @@ impl Field {
             }
         }
         let mean = if weight > 0. {
-            Point(sum.0 / weight, sum.1 / weight)
+            Vec2(sum.0 / weight, sum.1 / weight)
         } else {
             p
         };
@@ -328,7 +299,7 @@ impl Field {
                         200.
                     };
                     let drift = a.offset - p;
-                    s.offset = s.offset - Point(drift.0 / frames, drift.1 / frames);
+                    s.offset = s.offset - Vec2(drift.0 / frames, drift.1 / frames);
                 }
                 if outvoted {
                     s.reset(a.position, p, 1);

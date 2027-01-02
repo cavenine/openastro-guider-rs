@@ -2,8 +2,8 @@ use guider_calibration::{
     Vec2,
     run::{Action::*, Direction::*, *},
 };
-fn frame(n: u64, x: f64, y: f64) -> Frame {
-    Frame {
+fn frame(n: u64, x: f64, y: f64) -> CalibrationFrame {
+    CalibrationFrame {
         number: n,
         time_ms: n * 2000,
         pos: Vec2(x, y),
@@ -107,7 +107,7 @@ fn rejected_and_unknown_replies() {
     let mut r = Run::new(config()).unwrap();
     assert_eq!(r.advance(frame(0, 0., 0.), true), Pulse(West, 500));
     for i in 1..=10 {
-        let f = Frame {
+        let f = CalibrationFrame {
             reply: Reply::Refused,
             ..frame(i, 0., 0.)
         };
@@ -125,7 +125,7 @@ fn rejected_and_unknown_replies() {
     r.advance(frame(0, 0., 0.), true);
     assert_eq!(
         r.advance(
-            Frame {
+            CalibrationFrame {
                 reply: Reply::Unknown,
                 ..frame(1, 16., 0.)
             },
@@ -136,7 +136,7 @@ fn rejected_and_unknown_replies() {
     r.clear();
     assert_eq!(
         r.advance(
-            Frame {
+            CalibrationFrame {
                 reply: Reply::Refused,
                 ..frame(2, 0., 0.)
             },
@@ -199,7 +199,7 @@ fn invalid_inputs() {
     for bad in [
         frame(2, f64::NAN, 0.),
         frame(1, 0., 0.),
-        Frame {
+        CalibrationFrame {
             time_ms: 10,
             ..frame(2, 0., 0.)
         },
@@ -300,6 +300,14 @@ fn north_repeats_after_return_and_clears_again() {
     assert_eq!(r.advance(frame(29, 0., 6.), true), Pulse(South, 500));
     assert_eq!(r.advance(frame(30, 0., 4.), true), Wait);
     assert_eq!(r.advance(frame(31, 0., 4.), true), Pulse(North, 500));
+    for i in 32..=34 {
+        assert_eq!(
+            r.advance(frame(i, 0., 4. + (i - 31) as f64 * 2.), true),
+            Pulse(North, 500)
+        );
+    }
+    // A second 11-frame gap must not trigger another round trip.
+    assert_eq!(r.advance(frame(46, 0., 12.), true), Pulse(North, 500));
 }
 #[test]
 fn nudge_requires_direction_distance_and_budget() {
@@ -349,4 +357,48 @@ fn unavailable_declination_does_not_expand_step() {
         assert_eq!(s.ra_step_ms(), 500);
         assert!((s.clearing_px(0.004) - 1.2).abs() < 1e-12);
     }
+}
+
+#[test]
+fn refused_return_replays_the_same_chunk_and_keeps_the_remaining_distance() {
+    let mut run = Run::new(config()).unwrap();
+    for i in 0..8 {
+        assert_eq!(
+            run.advance(frame(i, -2. * i as f64, 0.), true),
+            Pulse(West, 500)
+        );
+    }
+    // 4000 ms west requires four accepted 1000 ms east requests.
+    assert_eq!(run.advance(frame(8, -16., 0.), true), Pulse(East, 1000));
+    let refused = CalibrationFrame {
+        reply: Reply::Refused,
+        ..frame(9, -16., 0.)
+    };
+    assert_eq!(run.advance(refused, true), Pulse(East, 1000));
+    for i in 10..13 {
+        assert_eq!(
+            run.advance(frame(i, -4. * (13 - i) as f64, 0.), true),
+            Pulse(East, 1000)
+        );
+    }
+    assert_eq!(run.advance(frame(13, 0., 0.), true), Pulse(North, 500));
+}
+
+#[test]
+fn north_stalls_after_clearing_and_exhausting_the_outward_budget() {
+    let mut run = clearing();
+    for n in 13..=15 {
+        assert_eq!(
+            run.advance(frame(n, 0., 2. * (n - 12) as f64), true),
+            Pulse(North, 500)
+        );
+    }
+    // The third clearing move already counts as the first North step.
+    for n in 16..75 {
+        assert_eq!(run.advance(frame(n, 0., 6.), true), Pulse(North, 500));
+    }
+    assert_eq!(
+        run.advance(frame(75, 0., 6.), true),
+        Failed(Failure::DecStalled)
+    );
 }

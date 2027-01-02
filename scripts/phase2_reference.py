@@ -1,21 +1,15 @@
 """Rebuild the optional Phase 2 oracle from local, pinned Git objects."""
-import json
-import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[1]
-REF = ROOT / "verification/reference"
-PIN = json.loads((REF / "source.json").read_text())["revision"]
-CPP = os.getenv("GUIDER_CPP", ROOT.parent / "openastro-guider")
+from oracle import REF, ROOT, compile_cpp, pinned
+
 GP = "contributions/MPI_IS_gaussian_process/"
 
 
 def source(path):
-    return subprocess.check_output(
-        ["git", "-C", CPP, "show", f"{PIN}:{path}"], text=True, timeout=20
-    )
+    return pinned("historical", path).decode().replace("\r\n", "\n")
 
 
 def capture(tmp):
@@ -48,10 +42,9 @@ struct ManualClock : std::chrono::steady_clock {
         if name == "zfilter":
             end = body.index("/*    wxString", start, end)
         (tmp / (name + ".inc")).write_text(body[start:end] + "return dReturn; }\n")
-    subprocess.run([os.getenv("CXX", "clang++"), "-std=c++17", "-O1", "-ffp-contract=off",
-                    "-I/usr/include/eigen3", "-I.", REF / "phase2.cpp",
-                    *sorted(tmp.glob("*.cpp")), "-o", "replay"],
-                   cwd=tmp, timeout=180, check=True)
+    # Keep the compiler used for the byte-exact Eigen traces independent of CXX.
+    compile_cpp(tmp / "replay", REF / "phase2.cpp", *sorted(tmp.glob("*.cpp")),
+                includes=["/usr/include/eigen3", tmp], compiler="clang++", timeout=180)
     for case in ["filters", "predictive-pec", "rollover"]:
         trace = subprocess.check_output(["./replay", case], cwd=tmp, timeout=30)
         path = ROOT / "verification/reports" / (case + ".csv")

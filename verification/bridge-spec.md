@@ -30,7 +30,7 @@ cmake -S ../AlpacaBridge/AlpacaHTTP -B target/bridge-probe -G Ninja \
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
   -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON="${NLOHMANN_JSON_SOURCE:-}"
 cmake --build target/bridge-probe --target fake_conformu_server --parallel 4
-python3 verification/fixtures/bridge/run.py
+python3 scripts/check.py --only bridge
 ```
 
 Linux x86_64 with cached nlohmann_json 3.11.3 built all 104 steps. Three executions passed one Rust test each in 4.29 s, 4.28 s and 4.25 s. A separate check found all three reported listening sockets at 127.0.0.1 in `/proc/net/tcp` and none listening after cleanup. Substituting `/bin/true` in a temporary launcher check failed before launch because the wrapper symbols were absent. The sibling remained clean.

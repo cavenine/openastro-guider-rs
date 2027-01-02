@@ -1,6 +1,6 @@
 # SESSION-001 · From raw frame to pulse demand
 
-Run `python3 verification/fixtures/session/check.py` with `GUIDER_CPP` set to a local checkout or bare repository containing [c6a483dc](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e). The [driver](../../reference/session.cpp) calls the pinned star finder, camera transform, Identity algorithm and pulse planners. A stub base replaces the GUI and mount dependencies of Identity. The check reads files with `git show`, builds in a temporary directory and compares with [saved observations](observed.txt). No hardware or network is involved.
+Run `python3 scripts/check.py --only session` with `GUIDER_CPP` set to a local checkout or bare repository containing [c6a483dc](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e). The [driver](../../reference/session.cpp) calls the pinned star finder, camera transform, Identity algorithm and pulse planners. A stub base replaces the GUI and mount dependencies of Identity. The check reads files with `git cat-file blob`, builds in a temporary directory and compares with [saved observations](observed.txt). No hardware or network is involved.
 
 [Frames](frames.txt) are synthetic. Each row starts with elapsed milliseconds and contains 33 × 33 unsigned 16-bit counts in row-major order. At each target below distribute 2500 counts among the four neighboring pixels by bilinear weights. All other pixels are zero. No noise, dark, pedestal or random seed applies.
 

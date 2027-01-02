@@ -1,3 +1,4 @@
+mod support;
 use guider_image::Frame;
 use guider_stars::*;
 use serde_json::Value;
@@ -37,7 +38,7 @@ fn fork_measurements() {
         };
         let out = search.measure(&data("data"), raw.as_ref(), arg(2) as i32, arg(3) as i32);
         let obs = &case["observed"];
-        assert_eq!(format!("{:?}", out.status), obs[0], "{name}");
+        assert_eq!(support::status_label(out.status), obs[0], "{name}");
         assert_eq!(out.found(), obs[7] == 1.0);
         for (i, (label, got)) in [
             ("x", out.x),

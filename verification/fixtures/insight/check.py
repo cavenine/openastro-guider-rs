@@ -1,34 +1,25 @@
 """Run LOG-001 with a local checkout of OpenAstro Guide Insight."""
-import io
-import os
 from pathlib import Path
 import shlex
 import subprocess
-import tarfile
 import tempfile
+
+from oracle import compile_cpp, pinned
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 SESSION = HERE.parent / "session"
-PIN = "0e8bfb29b43771f9db203ef959a53766d301fd7d"
 
 
 def build_reader(work):
-    repo = os.getenv("GUIDER_INSIGHT", ROOT.parent / "openastro-guide-insight")
-    sources = ["logparser.h", "logparser.cpp"]
-    archive = subprocess.check_output(["git", "-C", repo, "archive", PIN, *sources], timeout=10)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        for name in sources:
-            (work / name).write_bytes(tar.extractfile(name).read())
+    for name in ["logparser.h", "logparser.cpp"]:
+        (work / name).write_bytes(pinned("insight", name))
 
     def wx(*args):
         return shlex.split(subprocess.check_output(["wx-config", *args], text=True, timeout=10))
 
-    reader = work / "read"
-    subprocess.run([os.getenv("CXX", "c++"), "-std=c++17", *wx("--cxxflags"), "-I", work,
-                    HERE / "read.cpp", work / "logparser.cpp", *wx("--libs", "base"),
-                    "-o", reader], check=True, timeout=60)
-    return reader
+    return compile_cpp(work / "read", HERE / "read.cpp", work / "logparser.cpp",
+                       flags=wx("--cxxflags"), includes=[work], libs=wx("--libs", "base"))
 
 
 def expected():

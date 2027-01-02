@@ -1,7 +1,7 @@
 //! Execute one session's ordered effects on a serialized equipment worker.
 //! Deliver cancellation concurrently through Clock. Feed each terminal input
 //! back to the same Session with the completion time, even after a stop.
-use super::{Fault, Input, Output};
+use super::{CaptureArea, Fault, Input, Request};
 use guider_equipment::{Camera, Clock, Error, Mount, Region};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,10 +12,12 @@ pub enum Recovery {
     Verified,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StaleRequest(pub u64);
+
 pub struct Worker {
     last_id: u64,
     crop: Option<Region>,
-    tracking: bool,
     awaiting_frame: bool,
     errors: u8,
 }
@@ -24,7 +26,6 @@ impl Worker {
         Self {
             last_id: 0,
             crop,
-            tracking: false,
             awaiting_frame: false,
             errors: 0,
         }
@@ -34,22 +35,24 @@ impl Worker {
         time: &mut dyn Clock,
         camera: &mut dyn Camera,
         mount: &mut dyn Mount,
-        effect: &Output,
-    ) -> Option<(Input, Recovery)> {
-        match *effect {
-            Output::GuidingStarted => self.tracking = true,
-            Output::StarLost | Output::LoopStopped => self.tracking = false,
-            Output::Pulse(id, direction, ms) if id > self.last_id => {
-                self.last_id = id;
-                return Some((
-                    Input::Move(id, mount.pulse(time, direction, ms)),
-                    Recovery::None,
-                ));
-            }
-            Output::Capture(id, ms) if id > self.last_id => {
-                self.last_id = id;
-                let region = if self.tracking { self.crop } else { None };
-                return Some(match camera.capture(time, ms, region) {
+        request: Request,
+    ) -> Result<(Input, Recovery), StaleRequest> {
+        let id = request.id();
+        if id <= self.last_id {
+            return Err(StaleRequest(id));
+        }
+        self.last_id = id;
+        Ok(match request {
+            Request::Pulse(_, direction, ms) => (
+                Input::Move(id, mount.pulse(time, direction, ms)),
+                Recovery::None,
+            ),
+            Request::Capture(_, ms, area) => {
+                let region = match area {
+                    CaptureArea::Full => None,
+                    CaptureArea::Tracking => self.crop,
+                };
+                match camera.capture(time, ms, region) {
                     Ok(frame) => {
                         self.errors = 0;
                         let report = if std::mem::take(&mut self.awaiting_frame) {
@@ -60,15 +63,12 @@ impl Worker {
                         (Input::Image(id, frame), report)
                     }
                     Err(error) => {
-                        self.tracking = false;
                         let (fault, report) = self.failure(time, camera, error);
                         (Input::FailedCapture(id, fault), report)
                     }
-                });
+                }
             }
-            _ => {}
-        }
-        None
+        })
     }
     fn failure(
         &mut self,
@@ -77,7 +77,7 @@ impl Worker {
         error: Error,
     ) -> (Fault, Recovery) {
         use Error::*;
-        if error == Driver(1280) {
+        if error == TransientDriver {
             self.errors += 1
         }
         if error == Offline || self.errors >= 3 {
@@ -94,7 +94,7 @@ impl Worker {
             return (Fault::Reconnected, Recovery::Pending);
         }
         let fault = match error {
-            Driver(1280) | Transport | Timeout => Fault::Transient,
+            TransientDriver | Transport | Timeout => Fault::Transient,
             _ => Fault::Fatal,
         };
         let event = if self.awaiting_frame {

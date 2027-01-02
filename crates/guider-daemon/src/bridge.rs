@@ -1,21 +1,35 @@
 //! One owner of the test equipment, independent of all client lifetimes.
 //! No device endpoints or profile overrides are accepted over RPC.
-use super::*;
+use crate::{Hub, utc_ms};
 use guider_alpaca::{AlpacaCamera, AlpacaMount, verify_simulator};
 use guider_equipment::{Clock, Device};
+use guider_protocol::Snapshot;
 use guider_protocol::{ReplaySample, bridge::Command};
-use guider_session::{Config, Input, Output, Reply, Session, Vec2, equipment::Worker};
+use guider_session::{
+    Config, Event, Input, Request, Session, Vec2,
+    equipment::{Recovery, StaleRequest, Worker},
+};
+use serde_json::Value;
+use std::{io, ops::ControlFlow, sync::Arc};
 use std::{
     net::Ipv4Addr,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 
-type Request = (Vec<u8>, oneshot::Sender<Option<Value>>);
+type WorkResult = (Rig, Result<(Input, Recovery), StaleRequest>);
+type Call = (Vec<u8>, oneshot::Sender<Option<Value>>);
+
+// A closed channel can still yield buffered RPCs. Once the server drops
+// all handles, drain only the equipment reply, never a queued guide command.
+async fn next_call(requests: &mut mpsc::Receiver<Call>) -> Option<Call> {
+    requests.recv().await.filter(|_| !requests.is_closed())
+}
 
 #[derive(Clone)]
-pub struct Handle(mpsc::Sender<Request>);
+pub struct Handle(mpsc::Sender<Call>);
 impl Handle {
     pub async fn call(&self, line: &[u8]) -> io::Result<Option<Value>> {
         let (tx, rx) = oneshot::channel();
@@ -49,21 +63,23 @@ struct Rig {
     camera: AlpacaCamera,
     mount: AlpacaMount,
     worker: Worker,
-    timer: Timer,
 }
 impl Rig {
     fn connect(&mut self, on: bool) -> bool {
-        let camera = self.camera.connect(&mut self.timer, on);
-        let mount = self.mount.connect(&mut self.timer, on);
+        let mut timer = Timer(Instant::now(), Arc::default());
+        let camera = self.camera.connect(&mut timer, on);
+        let mount = self.mount.connect(&mut timer, on);
         camera.and(mount).is_ok()
-            && (!on || self.camera.sensor().map(|r| (r.width, r.height)) == Some((33, 33)))
     }
-    fn execute(mut self, effect: Output) -> (Self, Input) {
-        let (input, _) = self
+    fn execute(mut self, request: Request, mut timer: Timer) -> WorkResult {
+        let result = self
             .worker
-            .execute(&mut self.timer, &mut self.camera, &mut self.mount, &effect)
-            .expect("one new equipment request");
-        (self, input)
+            .execute(&mut timer, &mut self.camera, &mut self.mount, request);
+        // A failed reconnect invalidates the camera. Release the mount too.
+        if self.camera.sensor().is_none() {
+            self.connect(false);
+        }
+        (self, result)
     }
 }
 
@@ -77,52 +93,63 @@ pub fn start(hub: Arc<Hub>) -> io::Result<(Handle, tokio::task::JoinHandle<()>)>
             .map_err(|_| io::Error::other("expected isolated AlpacaBridge fake"))?;
         Ok::<_, io::Error>((Ipv4Addr::LOCALHOST, port).into())
     };
-    let cancel = Arc::<AtomicBool>::default();
-    let epoch = Instant::now();
     let rig = Rig {
-        camera: AlpacaCamera::new(endpoint("BRIDGE_CAMERA", "Camera")?, 0, 17),
+        camera: AlpacaCamera::new(endpoint("BRIDGE_CAMERA", "Camera")?, 0, 17)
+            .require_size(Config::REFERENCE_SIZE),
         mount: AlpacaMount::new(endpoint("BRIDGE_TELESCOPE", "Telescope")?, 0, 17),
         worker: Worker::new(None),
-        timer: Timer(epoch, cancel.clone()),
     };
     let (tx, rx) = mpsc::channel(32);
-    let config = Config::reference();
-    let state = Driver {
-        hub,
-        epoch,
-        cancel,
-        config,
-        session: Session::new(config),
-        view: Snapshot::bridge(),
-        frame: 0,
-        connected: false,
-        actions: vec![],
-    };
+    let state = Driver::new(hub);
     Ok((Handle(tx), tokio::spawn(state.run(rx, rig))))
 }
 
+/// Single-owner simulator session. The socket loop supplies commands and the
+/// serialized worker delivers completions. The driver itself performs no I/O
+/// against equipment without the private Rig.
 struct Driver {
     hub: Arc<Hub>,
     epoch: Instant,
-    cancel: Arc<AtomicBool>,
+    active: Option<(u64, Arc<AtomicBool>)>,
     config: Config,
     session: Session,
     view: Snapshot,
     frame: u64,
     connected: bool,
-    actions: Vec<Output>,
+    next: Option<Request>,
 }
 
 impl Driver {
-    fn step(&mut self, input: Input) -> Vec<Output> {
-        self.session
-            .step(self.epoch.elapsed().as_millis() as u64, input)
+    fn new(hub: Arc<Hub>) -> Self {
+        let config = Config::reference();
+        Self {
+            hub,
+            epoch: Instant::now(),
+            active: None,
+            config,
+            session: Session::new(config),
+            view: Snapshot::bridge(),
+            frame: 0,
+            connected: false,
+            next: None,
+        }
+    }
+
+    fn step(&mut self, input: Input) -> Vec<Event> {
+        let step = self
+            .session
+            .step(self.epoch.elapsed().as_millis() as u64, input);
+        self.next = step.request;
+        if let (Some(id), Some((active, token))) = (step.cancel, &self.active) {
+            assert_eq!(id, *active, "session cancelled an unrelated request");
+            token.store(true, Ordering::Release);
+        }
+        step.events
     }
     fn apply(&mut self, command: Command, rig: Option<&mut Rig>) -> Result<(), &'static str> {
         match command {
             Command::Connect(on) => {
                 let rig = rig.ok_or("stop capture before changing equipment")?;
-                self.cancel.store(false, Ordering::Release);
                 if !rig.connect(on) {
                     self.connected = false;
                     rig.connect(false);
@@ -136,10 +163,9 @@ impl Driver {
                     .ok_or("equipment unavailable or session active")?;
                 self.config.settle = settle;
                 self.frame = 0;
-                self.cancel.store(false, Ordering::Release);
                 self.session = Session::new(self.config);
                 rig.worker = Worker::new(None);
-                self.actions = self.step(Input::Guide);
+                self.step(Input::Guide);
             }
             Command::Dither(amount, settle) => {
                 let spec = self.config.settle;
@@ -149,7 +175,7 @@ impl Driver {
                     return Err("use the guide settle settings");
                 }
                 let actions = self.step(Input::Dither(Vec2(-amount, 0.), amount));
-                let Some(Output::Dithered(delta)) = actions.first() else {
+                let Some(Event::Dithered(delta)) = actions.first() else {
                     return Err("not ready to dither");
                 };
                 let event = self.view.shifted(
@@ -161,17 +187,16 @@ impl Driver {
                 self.publish(&actions, vec![event]);
             }
             Command::Stop => {
-                self.cancel.store(true, Ordering::Release);
                 let events = self.step(Input::Stop);
                 self.publish(&events, vec![]);
             }
         }
         Ok(())
     }
-    fn publish(&mut self, outputs: &[Output], mut events: Vec<Value>) {
+    fn publish(&mut self, outputs: &[Event], mut events: Vec<Value>) {
         let Some(star) = self.session.measurement() else {
             for output in outputs {
-                if let Output::SettleDone(ok, total, drops) = *output {
+                if let Event::SettleDone(ok, total, drops) = *output {
                     events.push(
                         self.view
                             .settle_done(&self.hub.host, utc_ms(), ok, total, drops),
@@ -192,20 +217,83 @@ impl Driver {
         events.extend(self.view.replay(&self.hub.host, utc_ms(), sample, outputs));
         self.hub.publish(self.view, events);
     }
-    fn request(&mut self, (line, tx): Request, mut rig: Option<&mut Rig>) {
+    fn request(&mut self, (line, tx): Call, mut rig: Option<&mut Rig>) {
         let view = self.view;
-        let reply = view.bridge_call(&line, self.connected, &mut |cmd| {
-            self.apply(cmd, rig.as_deref_mut())
-        });
+        let reply = guider_protocol::Target::Bridge(guider_protocol::Bridge {
+            connected: self.connected,
+            apply: &mut |cmd| self.apply(cmd, rig.as_deref_mut()),
+        })
+        .dispatch(&view, &line);
         let _ = tx.send(reply);
     }
-    async fn run(mut self, mut requests: mpsc::Receiver<Request>, mut rig: Rig) {
-        let mut pending = None;
-        'session: loop {
-            let Some(work @ (Output::Capture(..) | Output::Pulse(..))) = self.actions.pop() else {
-                let Some(request) = requests.recv().await else {
-                    break;
-                };
+    fn take_request(&mut self) -> Option<(Request, Timer)> {
+        let request = self.next.take()?;
+        let token = Arc::new(AtomicBool::new(false));
+        self.active = Some((request.id(), token.clone()));
+        Some((request, Timer(self.epoch, token)))
+    }
+
+    /// A stale dispatch is a driver fault. Stop before issuing further equipment requests.
+    fn complete(&mut self, result: Result<(Input, Recovery), StaleRequest>) -> ControlFlow<()> {
+        self.active = None;
+        let (input, recovery) = match result {
+            Ok(done) => done,
+            Err(StaleRequest(id)) => {
+                eprintln!("stale equipment request {id}, stopping bridge");
+                return ControlFlow::Break(());
+            }
+        };
+        if recovery != Recovery::None {
+            eprintln!("camera recovery {recovery:?}");
+        }
+        if let Input::Image(_, image) = &input {
+            self.frame += 1;
+            self.hub.images.replace(self.frame, image.clone());
+        }
+        let events = self.step(input);
+        self.publish(&events, vec![]);
+        ControlFlow::Continue(())
+    }
+
+    /// Even when the last client handle disappears, drain the outstanding
+    /// request through the same completion path as a normal Stop.
+    async fn wait(
+        &mut self,
+        requests: &mut mpsc::Receiver<Call>,
+        mut job: tokio::task::JoinHandle<WorkResult>,
+    ) -> WorkResult {
+        let finished = loop {
+            tokio::select! {
+                biased;
+                done = &mut job => break Some(done.unwrap()),
+                request = next_call(requests) => {
+                    let Some(request) = request else { break None };
+                    self.request(request, None);
+                }
+            }
+        };
+        // Completion and shutdown may become ready in the same poll. Stop
+        // before processing the reply so it cannot dispatch another axis.
+        if requests.is_closed() {
+            let events = self.step(Input::Stop);
+            self.publish(&events, vec![]);
+        }
+        match finished {
+            Some(result) => result,
+            None => job.await.unwrap(),
+        }
+    }
+
+    async fn run(mut self, mut requests: mpsc::Receiver<Call>, mut rig: Rig) {
+        let mut flow = ControlFlow::Continue(());
+        while flow.is_continue() {
+            flow = if let Some((work, timer)) = self.take_request() {
+                let job = tokio::task::spawn_blocking(move || rig.execute(work, timer));
+                let result;
+                (rig, result) = self.wait(&mut requests, job).await;
+                self.connected = rig.camera.sensor().is_some();
+                self.complete(result)
+            } else if let Some(request) = next_call(&mut requests).await {
                 // Connection checks are blocking too. Keep sockets responsive.
                 (self, rig) = tokio::task::spawn_blocking(move || {
                     self.request(request, Some(&mut rig));
@@ -213,50 +301,164 @@ impl Driver {
                 })
                 .await
                 .unwrap();
-                continue;
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
             };
-            let mut job = tokio::task::spawn_blocking(move || rig.execute(work));
-            let input;
-            loop {
-                tokio::select! {
-                    done=&mut job=>{(rig,input)=done.unwrap();break;}
-                    request=requests.recv()=>{
-                        let Some(request)=request else{
-                            self.cancel.store(true,Ordering::Release);
-                            (rig,_)=job.await.unwrap();
-                            break 'session
-                        };
-                        self.request(request,None);
-                    }
-                }
-            }
-            if let Input::Image(_, image) = &input {
-                self.frame += 1;
-                self.hub.images.replace(self.frame, image.pixels().to_vec());
-            }
-            let outputs = self.step(input);
-            let mut events = vec![];
-            for output in outputs {
-                match output {
-                    Output::Capture(..) | Output::Pulse(..) => self.actions.push(output),
-                    Output::Correction(..) => pending = Some(output),
-                    Output::StepDone(Reply::Observed) => events.extend(pending.take()),
-                    Output::StepDone(_) => pending = None,
-                    _ => events.push(output),
-                }
-            }
-            // A zero correction has no pulse completion. Never publish a
-            // nonzero planned move as a GuideStep before observing idle.
-            if !matches!(self.actions.last(), Some(Output::Pulse(..))) {
-                events.extend(pending.take());
-            }
-            self.publish(&events, vec![]);
         }
         if self.connected {
-            self.cancel.store(false, Ordering::Release);
             tokio::task::spawn_blocking(move || rig.connect(false))
                 .await
                 .unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Driver, Rig};
+    use crate::Hub;
+    use guider_alpaca::{AlpacaCamera, AlpacaMount};
+    use guider_session::{
+        CaptureArea, Config, Frame, Input, Request,
+        equipment::{Recovery, StaleRequest, Worker},
+    };
+    use std::sync::Arc;
+    use tokio::sync::mpsc;
+
+    fn driver() -> Driver {
+        let mut d = Driver::new(Arc::new(Hub::new("test".into())));
+        d.step(Input::Guide);
+        d
+    }
+
+    fn star(id: u64, pos: usize) -> Input {
+        let (w, h) = Config::REFERENCE_SIZE;
+        let mut pixels = vec![0; w * h];
+        pixels[pos * w + pos] = 2500;
+        Input::Image(id, Frame::new(w, h, pixels, 65535).unwrap())
+    }
+
+    fn offline() -> Rig {
+        let unused = ([127, 0, 0, 1], 0).into();
+        Rig {
+            camera: AlpacaCamera::new(unused, 0, 17),
+            mount: AlpacaMount::new(unused, 0, 17),
+            worker: Worker::new(None),
+        }
+    }
+
+    #[tokio::test]
+    async fn shutdown_discards_queued_calls() {
+        let d = Driver::new(Arc::new(Hub::new("test".into())));
+        let (tx, rx) = mpsc::channel(1);
+        let (reply, response) = tokio::sync::oneshot::channel();
+        tx.send((br#"{"id":1,"method":"get_app_state"}"#.to_vec(), reply))
+            .await
+            .unwrap();
+        drop(tx);
+        d.run(rx, offline()).await;
+        assert!(response.await.is_err(), "buffered call ran after shutdown");
+    }
+
+    #[test]
+    fn stale_dispatch_stops_the_driver() {
+        let mut d = driver();
+        d.take_request().unwrap();
+        assert!(d.complete(Err(StaleRequest(1))).is_break());
+        assert!(d.take_request().is_none());
+    }
+
+    #[test]
+    fn verified_recovery_publishes_frame_and_resumes_tracking() {
+        let mut d = driver();
+        d.take_request().unwrap();
+        assert!(
+            d.complete(Ok((star(1, 16), Recovery::Verified)))
+                .is_continue()
+        );
+        let (view, _) = d.hub.subscribe();
+        assert_eq!(
+            guider_protocol::Target::ReadOnly
+                .dispatch(&view, br#"{"method":"get_app_state","id":1}"#)
+                .unwrap()["result"],
+            "Guiding"
+        );
+        assert_eq!(
+            d.take_request().unwrap().0,
+            Request::Capture(2, 1000, CaptureArea::Tracking)
+        );
+    }
+
+    #[tokio::test]
+    async fn simultaneous_shutdown_and_ra_completion_cannot_dispatch_dec() {
+        use guider_session::{Direction, Reply};
+        let mut d = driver();
+        for id in [1, 2] {
+            d.take_request().unwrap();
+            assert!(
+                d.complete(Ok((star(id, 15 + id as usize), Recovery::None)))
+                    .is_continue()
+            );
+        }
+        assert_eq!(
+            d.take_request().unwrap().0,
+            Request::Pulse(3, Direction::West, 250)
+        );
+        let (_, mut updates) = d.hub.subscribe();
+        let (tx, mut rx) = mpsc::channel(1);
+        let job = tokio::spawn(async move {
+            (
+                offline(),
+                Ok((Input::Move(3, Reply::Observed), Recovery::None)),
+            )
+        });
+        while !job.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        drop(tx);
+        let (_, result) = d.wait(&mut rx, job).await;
+        assert!(d.complete(result).is_continue());
+        assert!(d.take_request().is_none());
+        let mut events = Vec::new();
+        while let Ok((_, messages)) = updates.try_recv() {
+            events.extend(messages.iter().cloned());
+        }
+        assert!(events.iter().any(|e| e["Event"] == "GuidingStopped"));
+        let step = events.iter().find(|e| e["Event"] == "GuideStep").unwrap();
+        assert_eq!(step["RADuration"], 250);
+        assert!(step.get("DECDuration").is_none());
+        assert!(step.get("DecLimited").is_none());
+    }
+
+    #[tokio::test]
+    async fn shutdown_drains_the_cancelled_capture_and_publishes_stop() {
+        use guider_session::Fault;
+        let mut d = driver();
+        d.take_request().unwrap();
+        assert!(d.complete(Ok((star(1, 16), Recovery::None))).is_continue());
+        let (request, timer) = d.take_request().unwrap();
+        assert_eq!(request, Request::Capture(2, 1000, CaptureArea::Tracking));
+        let (_, mut updates) = d.hub.subscribe();
+        let (tx, mut rx) = mpsc::channel(1);
+        drop(tx);
+        let job = tokio::spawn(async move {
+            assert!(timer.1.load(std::sync::atomic::Ordering::Acquire));
+            (
+                offline(),
+                Ok((Input::FailedCapture(2, Fault::Fatal), Recovery::None)),
+            )
+        });
+        let (_, result) = d.wait(&mut rx, job).await;
+        assert!(d.complete(result).is_continue());
+        assert!(d.take_request().is_none());
+        let mut stopped = 0;
+        while let Ok((_, messages)) = updates.try_recv() {
+            stopped += messages
+                .iter()
+                .filter(|e| e["Event"] == "GuidingStopped")
+                .count();
+        }
+        assert_eq!(stopped, 1);
     }
 }

@@ -1,13 +1,18 @@
 //! One deterministic session. Inputs are serialized by the caller. Each issued
 //! request needs one terminal reply, even on timeout or cancellation.
 use Direction::*;
-use Output::*;
-use guider_calibration::run::{Action, Frame as Sample, Run};
-pub use guider_calibration::run::{Direction, Reply, Settings as Calibration};
+use Event::*;
+#[cfg(feature = "worker")]
+pub mod equipment;
+mod guiding;
+pub use guider_calibration::run::Settings as Calibration;
+use guider_calibration::run::{Action, CalibrationFrame, Run};
 pub use guider_core::guidance::{
-    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Star, StarStatus, Vec2,
+    Axes, DecMode, Frame, Plan, Policy, Profile, Search, Settle, Star, StarStatus,
 };
-use guider_core::guidance::{Controllers, Observation, Primary, Progress, dither};
+use guider_core::guidance::{Observation, Primary};
+pub use guider_types::{Direction, Reply, Vec2};
+use guiding::{Guiding, Target};
 
 #[derive(Clone, Copy)]
 pub struct Config {
@@ -22,11 +27,14 @@ pub struct Config {
     pub reset_gap_ms: u64,
 }
 impl Config {
+    pub const REFERENCE_SIZE: (usize, usize) = (33, 33);
+    pub const REFERENCE_SEED: Vec2 = Vec2(16., 16.);
+
     /// Deterministic SESSION-001 fixture, not a hardware profile.
     pub fn reference() -> Self {
         Self {
             axes: Axes::new(0., std::f64::consts::FRAC_PI_2, 0.004, 0.005).unwrap(),
-            seed: Vec2(16., 16.),
+            seed: Self::REFERENCE_SEED,
             search: Search {
                 radius: 4,
                 min_hfd: 0.,
@@ -75,11 +83,8 @@ pub enum Input {
     Move(u64, Reply),
 }
 #[derive(Clone, Debug, PartialEq)]
-pub enum Output {
+pub enum Event {
     Rejected,
-    Capture(u64, u32),
-    Cancel(u64),
-    Pulse(u64, Direction, u32),
     SingleFrameComplete,
     LoopStopped,
     GuidingStarted,
@@ -94,423 +99,442 @@ pub enum Output {
     SettleBegin,
     Settling(bool, u64),
     SettleDone(bool, u64, u64),
+    /// Requested and policy-limited durations before any equipment reply.
+    Planned(Plan),
+    /// Emitted only after observing completion of the dispatched axes.
+    /// A zero move completes immediately. This is not a measure of sky motion.
     Correction(Vec2, Plan),
     StepDone(Reply),
     CameraFailed,
     MountFailed,
 }
+
+/// The worker resolves Tracking to the configured crop, if there is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureArea {
+    Full,
+    Tracking,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Request {
+    Capture(u64, u32, CaptureArea),
+    Pulse(u64, Direction, u32),
+}
+impl Request {
+    pub fn id(self) -> u64 {
+        match self {
+            Self::Capture(id, ..) | Self::Pulse(id, ..) => id,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Step {
+    pub events: Vec<Event>,
+    /// New work to dispatch once. A step can never queue a second request.
+    pub request: Option<Request>,
+    /// Signal a previously dispatched request. It still owes a terminal reply.
+    pub cancel: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pending {
     Capture,
     Walk,
-    Guide(i32),
+    Ra(Vec2, Plan),
+    Dec(Vec2, Plan),
 }
+
+struct CalibrationState {
+    run: Run,
+    frame: u64,
+    reply: Reply,
+}
+
+enum Mode {
+    Idle,
+    Single,
+    Acquiring,
+    Calibrating(Box<CalibrationState>),
+    Guiding(Guiding),
+    Stopping { was_guiding: bool },
+}
+
+#[derive(Default)]
+struct Retries {
+    count: u8,
+    refilled: bool,
+}
+
+impl Retries {
+    fn allow(&mut self, fault: Fault) -> bool {
+        if fault == Fault::Reconnected && self.count > 0 && !self.refilled {
+            self.count = 0;
+            self.refilled = true;
+        }
+        if fault == Fault::Fatal || self.count >= 2 {
+            return false;
+        }
+        self.count += 1;
+        true
+    }
+}
+
 pub struct Session {
     config: Config,
-    axes: Axes,
-    lock: Vec2,
-    offset: Vec2,
-    size: (usize, usize),
-    tracker: Primary,
-    control: Controllers,
-    settle: Option<Progress>,
-    dithering: bool,
-    average: Option<f64>,
-    reverse: bool,
-    missing_since: Option<u64>,
-    run: Option<Run>,
-    reply: Reply,
-    frame: u64,
-    active: bool,
-    single: bool,
-    guiding: bool,
-    stopping: bool,
+    mode: Mode,
     pause: Pause,
+    tracker: Primary,
+    target: Target,
+    missing_since: Option<u64>,
+    retries: Retries,
     now: u64,
-    last_good: Option<u64>,
     id: u64,
     pending: Option<Pending>,
-    lost: bool,
-    retries: u8,
-    refilled: bool,
-    failures: u8,
 }
 impl Session {
+    pub fn new(config: Config) -> Self {
+        Self {
+            config,
+            mode: Mode::Idle,
+            pause: Pause::Running,
+            target: Target {
+                lock: config.seed,
+                average: None,
+            },
+            tracker: Primary::new(config.search, config.seed),
+            missing_since: None,
+            retries: Retries::default(),
+            now: 0,
+            id: 0,
+            pending: None,
+        }
+    }
     /// The latest measurement includes unsuccessful detections for loss telemetry.
     pub fn measurement(&self) -> Option<Star> {
         self.tracker.measurement()
     }
     pub fn lock_position(&self) -> Vec2 {
-        self.lock
+        self.target.lock
     }
     pub fn average_distance(&self) -> Option<f64> {
-        self.average
+        self.target.average
     }
-    pub fn new(config: Config) -> Self {
-        Self {
-            config,
-            axes: config.axes,
-            lock: config.seed,
-            offset: Vec2::default(),
-            size: (0, 0),
-            tracker: Primary::new(config.search, config.seed),
-            control: config.profile.build(),
-            settle: None,
-            dithering: false,
-            average: None,
-            reverse: false,
-            missing_since: None,
-            run: None,
-            reply: Reply::Observed,
-            frame: 0,
-            active: false,
-            single: false,
-            guiding: false,
-            stopping: false,
-            pause: Pause::Running,
-            now: 0,
-            last_good: None,
-            id: 0,
-            pending: None,
-            lost: false,
-            retries: 0,
-            refilled: false,
-            failures: 0,
-        }
-    }
-    /// Events and requests share one ordering. Stale or duplicate replies have no effect.
-    pub fn step(&mut self, now: u64, input: Input) -> Vec<Output> {
-        let mut out = vec![];
+
+    /// Stale or duplicate replies are ignored. An outstanding request remains
+    /// owned by the caller while subsequent commands emit telemetry.
+    pub fn step(&mut self, now: u64, input: Input) -> Step {
+        let mut out = Step::default();
         if now < self.now {
-            return vec![Rejected];
+            out.events.push(Rejected);
+            return out;
         }
         self.now = now;
         match input {
-            Input::Move(id, result) => {
-                if id != self.id {
-                    return out;
-                }
-                match self.pending {
-                    Some(Pending::Guide(dec)) => {
-                        self.pending = None;
-                        if !self.stopping
-                            && self.pause == Pause::Running
-                            && result == Reply::Observed
-                            && dec != 0
-                        {
-                            self.dec(dec, &mut out);
-                        } else {
-                            out.push(StepDone(result));
-                            if result == Reply::Observed {
-                                self.failures = 0;
-                            } else {
-                                self.failures += 1;
-                            }
-                            if self.failures >= 10 && !self.stopping {
-                                out.push(MountFailed);
-                                self.stop(&mut out);
-                            }
-                        }
-                    }
-                    Some(Pending::Walk) => {
-                        self.pending = None;
-                        self.reply = result;
-                    }
-                    _ => return out,
-                }
-            }
+            Input::Move(id, reply) => self.move_done(id, reply, &mut out),
             Input::Image(id, image) => self.capture_done(id, Ok(image), &mut out),
             Input::FailedCapture(id, fault) => self.capture_done(id, Err(fault), &mut out),
-            Input::Stop => {
-                if self.active && !self.stopping {
-                    self.stop(&mut out);
-                }
-            }
-
-            Input::PauseAt(p) if self.active => {
-                self.control.reset();
-                if self.pause == Pause::Full {
-                    self.average = None;
-                }
-                if let Some(Pending::Guide(_)) = self.pending {
-                    self.pending = Some(Pending::Guide(0));
-                }
-                self.pause = p;
-                out.push(Paused(p));
-            }
-            _ if self.stopping => return vec![Rejected],
-            Input::Guide if self.ready() => self.begin_settle(&mut out),
-            Input::Dither(step, amount) if self.ready() => {
-                let step = if self.config.policy.mode == DecMode::Off {
-                    Vec2(step.0, 0.)
-                } else {
-                    step
-                };
-                let Some((lock, applied)) =
-                    dither(self.axes, self.lock, self.size, self.offset, step, amount)
-                else {
-                    return vec![Rejected];
-                };
-                self.lock = lock;
-                self.offset = self.offset + applied;
-                self.average = self.average.map(|v| v + applied.0.hypot(applied.1));
-                self.control.reset();
-                out.push(Dithered(applied));
-                self.dithering = true;
-                self.begin_settle(&mut out);
-            }
-            _ if self.active => return vec![Rejected],
-            Input::PauseAt(_) | Input::Dither(..) => return vec![Rejected],
-            command => {
-                let mut next = Self::new(self.config);
-                next.id = self.id;
-                next.now = now;
-
-                next.active = true;
-                next.single = matches!(command, Input::Single);
-                if let Input::Recalibrate(cfg) = command {
-                    if self.config.policy.mode == DecMode::Off {
-                        return vec![Rejected];
-                    }
-                    let Some(run) = Run::new(cfg) else {
-                        return vec![Rejected];
-                    };
-                    next.run = Some(run);
-                    out.push(CalibrationStarted);
-                }
-                *self = next;
-            }
+            Input::Stop => self.stop(&mut out),
+            Input::PauseAt(p) => self.pause(p, &mut out.events),
+            command => self.command(command, &mut out.events),
         }
-        if self.pending.is_none() && self.active {
-            if self.stopping {
-                if self.guiding {
-                    out.push(GuidingStopped);
-                }
-                self.active = false;
-                self.stopping = false;
-                self.guiding = false;
-            } else if self.pause != Pause::Full {
-                self.id += 1;
-                self.pending = Some(Pending::Capture);
-                out.push(Capture(self.id, self.config.exposure_ms));
-            }
-        }
+        self.schedule(&mut out);
         out
     }
-    fn ready(&self) -> bool {
-        self.guiding
-            && self.settle.is_none()
+
+    fn command(&mut self, command: Input, events: &mut Vec<Event>) {
+        if let Mode::Guiding(g) = &mut self.mode
             && self.pause == Pause::Running
             && self.pending == Some(Pending::Capture)
-    }
-    fn stop(&mut self, out: &mut Vec<Output>) {
-        self.stopping = true;
-        if self.pending.is_some() {
-            out.push(Cancel(self.id));
+        {
+            g.command(command, &self.config, self.now, &mut self.target, events);
+            return;
         }
-        if self.run.take().is_some() {
-            out.push(CalibrationFailed);
-        }
-        if !self.guiding && !self.single {
-            out.push(SettleDone(false, 0, 0));
-        }
-        self.finish_settle(false, out);
-        if self.pending != Some(Pending::Capture) {
-            out.push(LoopStopped);
-        }
-    }
-    fn begin_settle(&mut self, out: &mut Vec<Output>) {
-        self.reverse = !self.dithering;
-        self.settle = Some(self.config.settle.begin(self.now));
-        out.push(SettleBegin);
-    }
-    fn finish_settle(&mut self, ok: bool, out: &mut Vec<Output>) {
-        if let Some(s) = self.settle.take() {
-            let (frames, drops) = s.counts();
-            self.dithering = false;
-            self.reverse = false;
-            out.push(SettleDone(ok, frames, drops));
-        }
-    }
-    fn sample(&mut self, obs: Observation, out: &mut Vec<Output>) {
-        if let Some(s) = self.settle.as_mut() {
-            let locked = matches!(obs, Observation::Error(_));
-            if let Some(ok) = s.observe(self.now, obs) {
-                self.finish_settle(ok, out);
-            } else {
-                out.push(Settling(locked, s.in_range_ms(self.now)));
+        let mode = match (&self.mode, command) {
+            (Mode::Idle, Input::Guide) => Mode::Acquiring,
+            (Mode::Idle, Input::Single) => Mode::Single,
+            (Mode::Idle, Input::Recalibrate(cfg)) if self.config.policy.mode != DecMode::Off => {
+                let Some(run) = Run::new(cfg) else {
+                    events.push(Rejected);
+                    return;
+                };
+                events.push(CalibrationStarted);
+                Mode::Calibrating(Box::new(CalibrationState {
+                    run,
+                    frame: 0,
+                    reply: Reply::Observed,
+                }))
             }
+            _ => {
+                events.push(Rejected);
+                return;
+            }
+        };
+        *self = Self {
+            mode,
+            now: self.now,
+            id: self.id,
+            ..Self::new(self.config)
+        };
+    }
+
+    fn pause(&mut self, pause: Pause, events: &mut Vec<Event>) {
+        if matches!(self.mode, Mode::Idle) {
+            events.push(Rejected);
+            return;
+        }
+        if let Mode::Guiding(g) = &mut self.mode {
+            g.control.reset();
+        }
+        if self.pause == Pause::Full {
+            self.target.average = None;
+        }
+        self.cancel_deferred_dec();
+        self.pause = pause;
+        events.push(Paused(pause));
+    }
+
+    fn cancel_deferred_dec(&mut self) {
+        if let Some(Pending::Ra(_, plan)) = &mut self.pending
+            && plan.limited.1 != 0
+        {
+            // A suppressed pulse was never dispatched or limited by equipment.
+            plan.requested.1 = 0;
+            plan.limited.1 = 0;
         }
     }
-    fn capture_done(&mut self, id: u64, result: Result<Frame, Fault>, out: &mut Vec<Output>) {
+
+    fn stop(&mut self, out: &mut Step) {
+        let was_guiding = match &mut self.mode {
+            Mode::Idle | Mode::Stopping { .. } => return,
+            Mode::Single => false,
+            Mode::Acquiring => {
+                out.events.push(SettleDone(false, 0, 0));
+                false
+            }
+            Mode::Calibrating(_) => {
+                out.events.push(CalibrationFailed);
+                out.events.push(SettleDone(false, 0, 0));
+                false
+            }
+            Mode::Guiding(g) => {
+                g.finish_settle(false, &mut out.events);
+                true
+            }
+        };
+        self.cancel_deferred_dec();
+        self.mode = Mode::Stopping { was_guiding };
+        out.cancel = self.pending.map(|_| self.id);
+        if self.pending != Some(Pending::Capture) {
+            out.events.push(LoopStopped);
+        }
+    }
+
+    fn schedule(&mut self, out: &mut Step) {
+        if self.pending.is_some() {
+            return;
+        }
+        let area = match &self.mode {
+            Mode::Idle => return,
+            Mode::Stopping { was_guiding } => {
+                if *was_guiding {
+                    out.events.push(GuidingStopped);
+                }
+                self.mode = Mode::Idle;
+                return;
+            }
+            _ if self.pause == Pause::Full => return,
+            Mode::Guiding(g) => g.area,
+            _ => CaptureArea::Full,
+        };
+        self.id += 1;
+        self.pending = Some(Pending::Capture);
+        out.request = Some(Request::Capture(self.id, self.config.exposure_ms, area));
+    }
+
+    fn move_done(&mut self, id: u64, reply: Reply, out: &mut Step) {
+        if self.id != id {
+            return;
+        }
+        match self.pending {
+            Some(Pending::Walk) => {
+                self.pending = None;
+                if let Mode::Calibrating(walk) = &mut self.mode {
+                    walk.reply = reply;
+                }
+            }
+            Some(Pending::Ra(delta, plan)) | Some(Pending::Dec(delta, plan)) => {
+                let ra = matches!(self.pending.take(), Some(Pending::Ra(..)));
+                if reply == Reply::Observed {
+                    if let Mode::Guiding(g) = &mut self.mode
+                        && ra
+                        && plan.limited.1 != 0
+                    {
+                        g.direction(self.config.policy.mode, plan.limited.1);
+                        self.dec(delta, plan, out);
+                        return;
+                    }
+                    out.events.push(Correction(delta, plan));
+                }
+                out.events.push(StepDone(reply));
+                if let Mode::Guiding(g) = &mut self.mode
+                    && g.failed_move(reply)
+                {
+                    out.events.push(MountFailed);
+                    self.stop(out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn capture_done(&mut self, id: u64, result: Result<Frame, Fault>, out: &mut Step) {
         if self.pending != Some(Pending::Capture) || self.id != id {
             return;
         }
         self.pending = None;
-        if self.stopping {
-            out.push(LoopStopped);
-            return;
-        }
-        if self.single {
-            out.push(if result.is_ok() {
-                SingleFrameComplete
-            } else {
-                CameraFailed
-            });
-            self.stop(out);
-            return;
-        }
-        if self.pause == Pause::Full {
-            return;
-        }
-        let image = match result {
-            Ok(img) => img,
-            Err(fault) => {
-                if fault == Fault::Reconnected && self.retries > 0 && !self.refilled {
-                    self.retries = 0;
-                    self.refilled = true;
-                }
-                if fault == Fault::Fatal
-                    || self.retries >= 2
-                    || !(self.guiding || self.run.is_some())
-                {
-                    out.push(CameraFailed);
-                    self.stop(out);
-                    return;
-                }
-                self.retries += 1;
-                self.control.reset();
-                if self.guiding {
-                    out.push(StarLost);
-                    self.sample(Observation::Drop, out);
-                }
-                return;
-            }
-        };
-        self.retries = 0;
-        self.refilled = false;
-        self.frame += 1;
-        self.size = (image.width(), image.height());
-        let Some(pos) = self
-            .tracker
-            .measure(self.now, self.config.exposure_ms, &image)
-        else {
-            self.lost = true;
-            self.control.reset();
-            out.push(StarLost);
-            self.sample(Observation::Lost, out);
-            if !self.guiding
-                && self.now - *self.missing_since.get_or_insert(self.now)
-                    >= self.config.settle.timeout_ms
-            {
+        match self.mode {
+            Mode::Stopping { .. } => out.events.push(LoopStopped),
+            Mode::Single => {
+                out.events.push(if result.is_ok() {
+                    SingleFrameComplete
+                } else {
+                    CameraFailed
+                });
                 self.stop(out);
             }
-            return;
-        };
-        self.missing_since = None;
-        if self.lost {
-            self.lost = false;
-            out.push(Recovered);
+            _ if self.pause == Pause::Full => {}
+            _ => match result {
+                Ok(image) => self.measure(image, out),
+                Err(fault) => self.failed_capture(fault, out),
+            },
         }
-        if self.pause != Pause::Running && !self.guiding {
-            return;
+    }
+
+    fn failed_capture(&mut self, fault: Fault, out: &mut Step) {
+        if !self.retries.allow(fault) || matches!(self.mode, Mode::Acquiring) {
+            out.events.push(CameraFailed);
+            self.stop(out);
+        } else if let Mode::Guiding(g) = &mut self.mode {
+            g.loss(self.now, Observation::Drop, &mut out.events);
         }
-        if let Some(run) = self.run.as_mut() {
-            match run.advance(
-                Sample {
-                    number: self.frame,
-                    time_ms: self.now,
-                    pos,
-                    reply: self.reply,
-                },
-                true,
-            ) {
-                Action::Pulse(dir, ms) => {
-                    self.pulse(dir, ms, Pending::Walk, out);
+    }
+
+    fn measure(&mut self, image: Frame, out: &mut Step) {
+        self.retries = Retries::default();
+        let size = (image.width(), image.height());
+        let position = self
+            .tracker
+            .measure(self.now, self.config.exposure_ms, &image);
+        if position.is_some() && self.missing_since.take().is_some() {
+            out.events.push(Recovered);
+        }
+        match &mut self.mode {
+            Mode::Guiding(g) => {
+                g.size = size;
+                let Some(pos) = position else {
+                    self.missing_since.get_or_insert(self.now);
+                    g.loss(self.now, Observation::Lost, &mut out.events);
+                    return;
+                };
+                let (mount, average) = self.target.measure(&self.config, pos);
+                if self.pause != Pause::Running {
+                    g.sample(self.now, Observation::Error(average), &mut out.events);
                     return;
                 }
-                Action::Wait => return,
-                Action::Complete(axes) => {
-                    self.run = None;
-                    self.axes = axes;
-                    self.config.axes = axes;
-                    self.lock = pos;
-                    out.push(Calibrated(axes));
+                let plan = g.correct(&self.config, self.now, mount, average, &mut out.events);
+                if plan.limited.0 == 0 && plan.limited.1 != 0 {
+                    g.direction(self.config.policy.mode, plan.limited.1);
                 }
-                _ => {
-                    self.stop(out);
-                    return;
+                self.dispatch(mount, plan, out);
+            }
+            Mode::Calibrating(walk) => {
+                walk.frame += 1;
+                let Some(pos) = position else {
+                    return self.searching(out);
+                };
+                if self.pause == Pause::Running {
+                    let frame = CalibrationFrame {
+                        number: walk.frame,
+                        time_ms: self.now,
+                        pos,
+                        reply: walk.reply,
+                    };
+                    let action = walk
+                        .run
+                        .advance(frame, self.config.policy.mode != DecMode::Off);
+                    self.calibrate(action, pos, size, out);
                 }
             }
+            _ => match position {
+                None => self.searching(out),
+                Some(pos) if self.pause == Pause::Running => self.start_guiding(pos, size, out),
+                Some(_) => {}
+            },
         }
-        let error = pos - self.lock;
-        let mount = self.axes.to_mount(error);
-        let distance = if self.config.policy.mode == DecMode::Off {
-            mount.0.abs()
-        } else {
-            error.0.hypot(error.1)
-        };
-        let avg = self.average.get_or_insert(distance);
-        *avg += 0.3 * (distance - *avg);
-        let reported = *avg;
-        if !self.guiding {
-            self.guiding = true;
-            out.push(GuidingStarted);
-            self.begin_settle(out);
-            return;
-        }
+    }
 
-        if self.pause != Pause::Running {
-            self.sample(Observation::Error(reported), out);
-            return;
+    fn searching(&mut self, out: &mut Step) {
+        out.events.push(StarLost);
+        let since = *self.missing_since.get_or_insert(self.now);
+        if self.now - since >= self.config.settle.timeout_ms {
+            self.stop(out);
         }
-        if let Some(t) = self.last_good.replace(self.now)
-            && self.now - t > self.config.reset_gap_ms
-        {
-            self.control.reset();
-        }
+    }
 
-        let correction = self.control.correct(mount);
-        let mut policy = self.config.policy;
-        if (self.dithering || self.reverse) && policy.mode != DecMode::Off {
-            policy.mode = DecMode::Auto;
+    fn calibrate(&mut self, action: Action, pos: Vec2, size: (usize, usize), out: &mut Step) {
+        match action {
+            Action::Pulse(dir, ms) => self.pulse(dir, ms, Pending::Walk, out),
+            Action::Wait => (),
+            Action::Complete(axes) => {
+                self.config.axes = axes;
+                self.target.lock = pos;
+                out.events.push(Calibrated(axes));
+                self.start_guiding(pos, size, out);
+            }
+            _ => self.stop(out),
         }
-        self.sample(Observation::Error(reported), out);
-        let plan = policy
-            .plan(self.axes, correction)
-            .expect("finite image coordinates and validated axes");
-        out.push(Correction(mount, plan));
+    }
+
+    fn start_guiding(&mut self, pos: Vec2, size: (usize, usize), out: &mut Step) {
+        self.target.measure(&self.config, pos);
+        self.mode = Mode::Guiding(Guiding::start(
+            &self.config,
+            self.now,
+            size,
+            &mut out.events,
+        ));
+    }
+
+    fn dispatch(&mut self, mount: Vec2, plan: Plan, out: &mut Step) {
+        out.events.push(Planned(plan));
         let (ra, dec) = plan.limited;
         if ra != 0 {
             self.pulse(
                 if ra > 0 { West } else { East },
                 ra.unsigned_abs(),
-                Pending::Guide(dec),
+                Pending::Ra(mount, plan),
                 out,
             );
         } else if dec != 0 {
-            self.dec(dec, out);
+            self.dec(mount, plan, out);
+        } else {
+            out.events.push(Correction(mount, plan));
         }
     }
-    fn dec(&mut self, dec: i32, out: &mut Vec<Output>) {
-        if matches!(
-            (self.config.policy.mode, dec > 0),
-            (DecMode::South, true) | (DecMode::North, false)
-        ) {
-            self.reverse = false;
-        }
+
+    fn dec(&mut self, delta: Vec2, plan: Plan, out: &mut Step) {
+        let dec = plan.limited.1;
         self.pulse(
             if dec > 0 { South } else { North },
             dec.unsigned_abs(),
-            Pending::Guide(0),
+            Pending::Dec(delta, plan),
             out,
         );
     }
-    fn pulse(&mut self, dir: Direction, ms: u32, work: Pending, out: &mut Vec<Output>) {
+
+    fn pulse(&mut self, dir: Direction, ms: u32, work: Pending, out: &mut Step) {
         self.id += 1;
         self.pending = Some(work);
-        out.push(Pulse(self.id, dir, ms));
+        out.request = Some(Request::Pulse(self.id, dir, ms));
     }
 }
-#[cfg(feature = "worker")]
-pub mod equipment;

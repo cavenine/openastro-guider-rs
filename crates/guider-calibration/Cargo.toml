@@ -4,3 +4,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 description = "Calibration state machine and transformations"
+
+[dependencies]
+guider-types = { path = "../guider-types" }

@@ -1,9 +1,12 @@
 //! Serialized Alpaca v1 HTTP operations. Configure a dedicated worker per device.
-use guider_equipment::*;
+mod camera;
+mod gear;
+
+pub use camera::AlpacaCamera;
+pub use gear::{AlpacaMount, AlpacaRotator};
+use guider_equipment::{Clock, Error, Result};
 use serde_json::Value;
 use std::{net::SocketAddr, time::Duration};
-mod camera;
-pub use camera::*;
 
 struct Endpoint {
     url: String,
@@ -63,6 +66,10 @@ impl Endpoint {
         }
         match reply["ErrorNumber"].as_i64() {
             Some(0) => Ok(reply.get_mut("Value").map(Value::take).unwrap_or_default()),
+            // ASCOM NotImplemented, DriverError and NotConnected. Preserve
+            // unclassified codes for device-specific diagnostics.
+            Some(1024) => Err(Error::Unsupported),
+            Some(1280) => Err(Error::TransientDriver),
             Some(1031) => {
                 self.online = false;
                 Err(Error::Offline)
@@ -101,9 +108,6 @@ impl Endpoint {
 fn wait(time: &mut dyn Clock, ms: u64) -> Result<()> {
     time.wait(ms).then_some(()).ok_or(Error::Cancelled)
 }
-
-mod gear;
-pub use gear::*;
 
 /// Check the dedicated Bridge test process before making any device requests.
 /// This simulator marker is a guard against misconfiguration, not authentication.

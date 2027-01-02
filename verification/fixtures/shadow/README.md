@@ -3,7 +3,7 @@
 Run from the Rust root with GUIDER_CPP pointing at a Git checkout or bare mirror containing [c6a483dc](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e/src).
 
 ```sh
-GUIDER_CPP="$PWD/target/fork.git" python3 verification/fixtures/shadow/capture.py
+GUIDER_CPP="$PWD/target/fork.git" PYTHONPATH="$PWD/scripts" python3 verification/fixtures/shadow/capture.py
 ```
 
 The [capture check](capture.py) builds the [isolated C++ harness](../../reference/session.cpp) and runs the [SESSION-001 schedule](../session/oracle.md) twice. The first run verifies the baseline. In the second, the guiding thread places each result and its own 1089 pixels into a [single-producer, single-consumer queue](../../reference/tap.h). The acquisition frame starts guiding without issuing a correction. The last frame has no detection. Every other signed pulse pair must equal the pinned baseline. The [exporter](../../reference/shadow.h) runs after the six decisions, with no reader during guiding. It models successful serial completions using the command durations. No live camera, mount, event server or C++ checkout changes are involved.
@@ -35,7 +35,7 @@ On x86-64 Linux with a C++17 compiler, libseccomp development files and the pinn
 
 ```sh
 rustup target add x86_64-unknown-linux-musl
-GUIDER_CPP="$PWD/target/fork.git" python3 verification/fixtures/shadow/check.py
+GUIDER_CPP="$PWD/target/fork.git" python3 scripts/check.py --only shadow
 ```
 
 The [trial](check.py) builds the observer separately with no equipment worker or transport dependencies. The [test launcher](isolate.c) checks the supplied pipes, closes higher descriptors and installs a syscall allowlist before executing the static binary. It tests that creating a socket and opening a file both fail. Trust the binary and the dedicated pipes supplied by this harness. Running the executable directly omits the OS filter.

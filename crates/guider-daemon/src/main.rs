@@ -1,9 +1,9 @@
-use guider_protocol::{MAX_LINE, Snapshot, oversized};
+use guider_daemon::{DATA_PORT_OFFSET, Hub, Update, bridge, http, replay, utc_ms};
+use guider_protocol::{MAX_LINE, Setup, Snapshot, Target, oversized};
 use serde_json::Value;
 use std::{
     io,
     sync::{Arc, Mutex},
-    time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -24,51 +24,12 @@ fn port(args: &[String]) -> io::Result<u16> {
     }
 }
 
-mod bridge;
-mod http;
-mod replay;
-fn utc_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
-type Update = (Snapshot, Arc<Vec<Value>>);
-struct Hub {
-    images: Arc<http::Images>,
-    host: Arc<str>,
-    current: Mutex<Snapshot>,
-    updates: broadcast::Sender<Update>,
-}
-impl Hub {
-    fn new(host: Arc<str>) -> Self {
-        Self {
-            images: Arc::default(),
-            host,
-            current: Mutex::default(),
-            updates: broadcast::channel(32).0,
-        }
-    }
-    // Snapshot and subscription must cover the same point in the event stream.
-    // No client code, I/O or serialization runs under this lock.
-    fn subscribe(&self) -> (Snapshot, broadcast::Receiver<Update>) {
-        let view = self.current.lock().unwrap();
-        (*view, self.updates.subscribe())
-    }
-    fn publish(&self, next: Snapshot, events: Vec<Value>) {
-        let mut view = self.current.lock().unwrap();
-        *view = next;
-        let _ = self.updates.send((next, Arc::new(events)));
-    }
-}
-
 async fn bind_pair(port: u16) -> io::Result<(TcpListener, TcpListener)> {
     let listener = TcpListener::bind(("127.0.0.1", port)).await?;
     let data_port = listener
         .local_addr()?
         .port()
-        .checked_add(3680)
+        .checked_add(DATA_PORT_OFFSET)
         .ok_or(io::ErrorKind::InvalidInput)?;
     let data = TcpListener::bind(("127.0.0.1", data_port)).await?;
     Ok((listener, data))
@@ -90,22 +51,33 @@ async fn bind_ports(ports: &[u16]) -> io::Result<(TcpListener, TcpListener)> {
 async fn skip_unavailable_port_pairs() {
     let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let data = busy.local_addr().unwrap().port();
-    let base = data - 3680;
+    let base = data - DATA_PORT_OFFSET;
     assert!(bind_pair(base).await.is_err());
     let (rpc, _) = bind_ports(&[base, 0, 0, 0]).await.unwrap();
     assert_ne!(rpc.local_addr().unwrap().port(), base);
 }
 
+#[derive(PartialEq)]
+enum Mode {
+    Idle,
+    Replay,
+    Simulator,
+    Bridge,
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let replay = args.first().is_some_and(|arg| arg == "--replay");
-    let simulator = args.first().is_some_and(|s| s == "--simulator");
-    let bridge = args.first().is_some_and(|s| s == "--bridge-simulator");
-    let setup = simulator.then(|| Arc::new(Mutex::new(guider_protocol::Setup::default())));
-    let flags = &args[usize::from(replay || simulator || bridge)..];
+    let (mode, flags) = match args.as_slice() {
+        [arg, rest @ ..] if arg == "--replay" => (Mode::Replay, rest),
+        [arg, rest @ ..] if arg == "--simulator" => (Mode::Simulator, rest),
+        [arg, rest @ ..] if arg == "--bridge-simulator" => (Mode::Bridge, rest),
+        flags => (Mode::Idle, flags),
+    };
     let (flags, path) = match flags {
-        [options @ .., flag, path] if flag == "--guide-log" && replay => (options, Some(path)),
+        [options @ .., flag, path] if flag == "--guide-log" && mode == Mode::Replay => {
+            (options, Some(path))
+        }
         _ => (flags, None),
     };
     let port = port(flags)?;
@@ -117,16 +89,18 @@ async fn main() -> io::Result<()> {
         .unwrap_or("localhost".into())
         .into();
     let hub = Arc::new(Hub::new(host));
-    let (control, driver) = if bridge {
-        let (handle, driver) = bridge::start(hub.clone())?;
-        (Control::Bridge(handle), Some(driver))
-    } else {
-        (Control::Local(setup), None)
+    let (control, driver) = match mode {
+        Mode::Bridge => {
+            let (handle, driver) = bridge::start(hub.clone())?;
+            (Control::Bridge(handle), Some(driver))
+        }
+        Mode::Simulator => (Control::Simulator(Arc::default()), None),
+        Mode::Idle | Mode::Replay => (Control::ReadOnly, None),
     };
     let mut clients = JoinSet::new();
     println!("Listening on {}", listener.local_addr()?);
     let (end, mut finished) = oneshot::channel();
-    if replay {
+    if mode == Mode::Replay {
         let hub = hub.clone();
         std::thread::spawn(move || {
             let _ = end.send(replay::run(hub, log));
@@ -137,17 +111,11 @@ async fn main() -> io::Result<()> {
     let result = loop {
         let (socket, _) = tokio::select! {
             result = &mut stop => break result,
-            result = &mut finished, if replay => break result.unwrap(),
+            result = &mut finished, if mode == Mode::Replay => break result.unwrap(),
             Some(_) = clients.join_next(), if !clients.is_empty() => continue,
             Some(_) = transfers.join_next(), if !transfers.is_empty() => continue,
             incoming = data.accept() => {
-                let (socket,_)=incoming?;
-                if transfers.len()<16{
-                    let images=hub.images.clone();
-                    transfers.spawn(async move {
-                        let _=tokio::time::timeout(std::time::Duration::from_secs(3),http::serve(socket,images)).await;
-                    });
-                }
+                transfer(&mut transfers, incoming?.0, &hub);
                 continue;
             }
             accepted = listener.accept() => accepted?,
@@ -181,6 +149,19 @@ async fn main() -> io::Result<()> {
     result
 }
 
+fn transfer(tasks: &mut JoinSet<()>, socket: TcpStream, hub: &Hub) {
+    if tasks.len() < 16 {
+        let images = hub.images.clone();
+        tasks.spawn(async move {
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(3),
+                http::serve(socket, images),
+            )
+            .await;
+        });
+    }
+}
+
 async fn send(socket: &mut TcpStream, value: Value) -> io::Result<()> {
     let mut bytes = value.to_string();
     bytes.push_str("\r\n");
@@ -191,10 +172,24 @@ async fn send(socket: &mut TcpStream, value: Value) -> io::Result<()> {
     .await?
 }
 
-#[derive(Clone)]
-enum Control {
-    Local(Option<Arc<Mutex<guider_protocol::Setup>>>),
-    Bridge(bridge::Handle),
+type Control = Target<Arc<Mutex<Setup>>, bridge::Handle>;
+
+async fn reply(control: &Control, view: &Snapshot, line: &[u8]) -> io::Result<Option<Value>> {
+    Ok(match control {
+        Control::ReadOnly => Target::ReadOnly.dispatch(view, line),
+        Control::Simulator(setup) => {
+            Target::Simulator(&mut *setup.lock().unwrap()).dispatch(view, line)
+        }
+        Control::Bridge(handle) => return handle.call(line).await,
+    })
+}
+
+async fn publish(socket: &mut TcpStream, update: Update) -> io::Result<Snapshot> {
+    let (state, events) = update;
+    for message in events.iter() {
+        send(socket, message.clone()).await?;
+    }
+    Ok(state)
 }
 
 async fn client(
@@ -216,31 +211,19 @@ async fn client(
         let n = tokio::select! {
             biased;
             update = updates.recv() => {
-                let Ok((state,events))=update else{return Ok(())};
-                view=state;
-                for message in events.iter(){
-                    send(&mut socket,message.clone()).await?;
-                }
+                let Ok(update) = update else { return Ok(()) };
+                view = publish(&mut socket, update).await?;
                 continue;
             }
-            n=socket.read(&mut buf)=>n?,
+            n = socket.read(&mut buf) => n?,
         };
         if n == 0 {
             return Ok(());
         }
         for &byte in &buf[..n] {
             if byte == b'\n' {
-                if !draining {
-                    let reply = match &control {
-                        Control::Local(setup) => {
-                            let mut state = setup.as_ref().map(|s| s.lock().unwrap());
-                            view.dispatch(&pending, state.as_deref_mut())
-                        }
-                        Control::Bridge(handle) => handle.call(&pending).await?,
-                    };
-                    if let Some(response) = reply {
-                        send(&mut socket, response).await?;
-                    }
+                if !draining && let Some(response) = reply(&control, &view, &pending).await? {
+                    send(&mut socket, response).await?;
                 }
                 pending.clear();
                 draining = false;
@@ -273,7 +256,7 @@ async fn lagged_client_releases_socket() {
         hub.host.clone(),
         view,
         updates,
-        Control::Local(None),
+        Control::ReadOnly,
     ));
     let mut lines = BufReader::new(peer).lines();
     for expected in ["Version", "AppState"] {

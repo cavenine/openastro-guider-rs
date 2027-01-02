@@ -1,11 +1,11 @@
-use serde_json::Value;
+pub mod harness;
+use harness::{BINARY, Daemon, command, connect, line};
 use std::{
     io::{BufRead, BufReader, Write},
-    net::{TcpListener, TcpStream},
-    process::{Command, Stdio},
+    net::{SocketAddr, TcpListener, TcpStream},
+    process::Command,
     time::Duration,
 };
-const DAEMON: &str = env!("CARGO_BIN_EXE_guider-daemon");
 
 #[test]
 fn startup_failures() {
@@ -18,23 +18,17 @@ fn startup_failures() {
         vec!["--host", "123"],
         vec!["--guide-log", "invalid"],
     ] {
-        let output = Command::new(DAEMON).args(args).output().unwrap();
-        assert!(!output.status.success());
-        assert!(!output.stderr.is_empty());
+        harness::fails(Command::new(BINARY).args(args));
     }
 }
-fn line(client: &mut BufReader<TcpStream>) -> Value {
-    let mut s = String::new();
-    client.read_line(&mut s).unwrap();
-    assert!(s.ends_with("\r\n"), "{s:?}");
-    serde_json::from_str(&s).unwrap()
+#[test]
+#[should_panic(expected = "exceeded exit deadline")]
+fn unexpected_successful_launch_is_bounded() {
+    harness::fails_within(&mut command(&[]), Duration::from_millis(100));
 }
-fn client(addr: &str) -> BufReader<TcpStream> {
-    let stream = TcpStream::connect(addr).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .unwrap();
-    let mut c = BufReader::new(stream);
+
+fn client(addr: SocketAddr) -> BufReader<TcpStream> {
+    let mut c = connect(addr);
     let version = line(&mut c);
     assert_eq!(version["Event"], "Version");
     assert!(version["Timestamp"].is_number());
@@ -44,36 +38,9 @@ fn client(addr: &str) -> BufReader<TcpStream> {
     assert_eq!(state["State"], "Stopped");
     c
 }
-struct Daemon(std::process::Child);
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-fn launch(args: &[&str]) -> (Daemon, String) {
-    let child = Command::new(DAEMON)
-        .args(args)
-        .args(["--port", "0"])
-        .env("HOSTNAME", "testbox")
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut child = Daemon(child);
-    let mut ready = String::new();
-    BufReader::new(child.0.stdout.take().unwrap())
-        .read_line(&mut ready)
-        .unwrap();
-    let addr = ready
-        .trim()
-        .strip_prefix("Listening on ")
-        .expect("daemon must announce address");
-    (child, addr.to_owned())
-}
 #[test]
 fn capacity_does_not_evict_listener() {
-    let (child, addr) = launch(&[]);
-    let addr = addr.as_str();
+    let (child, addr) = Daemon::launch(command(&[]));
     let mut listener = client(addr);
     let others: Vec<_> = (0..31).map(|_| client(addr)).collect();
     let mut excess = BufReader::new(TcpStream::connect(addr).unwrap());
@@ -88,12 +55,11 @@ fn capacity_does_not_evict_listener() {
         .write_all(b"{\"method\":\"get_app_state\",\"id\":1}\n")
         .unwrap();
     assert_eq!(line(&mut listener)["result"], "Stopped");
-    shutdown(child);
+    child.shutdown();
 }
 #[test]
 fn separate_command_connections() {
-    let (child, addr) = launch(&[]);
-    let addr = addr.as_str();
+    let (child, addr) = Daemon::launch(command(&[]));
     let mut listener = client(addr);
     let mut call = client(addr);
     call.get_mut().write_all(b"{\"method\":\"get_ver").unwrap();
@@ -118,32 +84,21 @@ fn separate_command_connections() {
     max.push(b'\n');
     listener.get_mut().write_all(&max).unwrap();
     assert_eq!(line(&mut listener)["id"], 4);
-    shutdown(child);
+    child.shutdown();
 }
-fn shutdown(mut child: Daemon) {
-    assert!(
-        Command::new("kill")
-            .args(["-INT", &child.0.id().to_string()])
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(child.0.wait().unwrap().success());
-}
-
 #[test]
 fn simulator_persists_across_command_connections() {
-    let (daemon, addr) = launch(&["--simulator"]);
-    let mut a = client(&addr);
+    let (daemon, addr) = Daemon::launch(command(&["--simulator"]));
+    let mut a = client(addr);
     a.get_mut()
         .write_all(b"{\"method\":\"set_connected\",\"params\":[true,\"all\"],\"id\":1}\n")
         .unwrap();
     assert_eq!(line(&mut a)["result"], 0);
     drop(a);
-    let mut b = client(&addr);
+    let mut b = client(addr);
     b.get_mut()
         .write_all(b"{\"method\":\"get_connected\",\"params\":[\"ALL\"],\"id\":2}\n")
         .unwrap();
     assert_eq!(line(&mut b)["result"], true);
-    shutdown(daemon);
+    daemon.shutdown();
 }

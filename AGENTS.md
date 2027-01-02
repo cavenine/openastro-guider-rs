@@ -2,6 +2,12 @@
 
 You can start with just “Take the next task.” This is a headless Rust guider. Check the work queue for the current phase. The [repository](https://github.com/cavenine/openastro-guider-rs) is public.
 
+## Active owner instruction · Architecture hardening
+
+The owner authorized a local commit after the [external review](verification/architecture-hardening-review.md). Do not push or open a PR until the owner explicitly authorizes it.
+
+[AH-001 through AH-010](verification/architecture-hardening.md) passed locally. Keep new production integrations paused pending owner clearance. Keep current supported behavior under test. Use the architecture checklist for scope and evidence. Report the working tree and residual risks for review.
+
 ## Start here
 
 1. Read the [instruction index](docs/agent-instructions.md) and the relevant topic files in full. Select by behavior even if your client ignores automatic rules. Read the [glossary](CONTEXT.md) when terms are unfamiliar.
@@ -9,7 +15,7 @@ You can start with just “Take the next task.” This is a headless Rust guider
 3. Run `python3 scripts/check.py` from the project root. Inspect any failure before attributing it to your work. Use the task’s focused check during development and repeat the complete check at handoff.
 4. Finish one verifiable change. Update the queue with evidence and the next actionable step. Report changed paths, checks, actual outcomes, and open risks. Keep unrelated work intact.
 
-## Commits and milestone pushes
+## Commits and milestone pushes after the hold
 
 - Commit each completed task after verification. Include its tests and documentation, and leave unrelated work out of the commit.
 - Push the accumulated commits to the repository when a milestone in [STATUS.md](STATUS.md) is complete, including a phase exit. Keep intermediate task commits local until then.

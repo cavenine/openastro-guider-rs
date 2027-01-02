@@ -3,22 +3,24 @@
 if not __debug__:
     raise SystemExit("Verification requires Python assertions")
 
-import os
 from pathlib import Path
 import shutil
 import subprocess as sp
 import tempfile
 
+from oracle import PINS, checkout
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-PIN = "c6a483dcfeceb6f2a3ebb637c4a261530a821b4e"
-repo = os.environ.get("GUIDER_CPP", ROOT / "target/fork.git")
+
+PIN = PINS["fork"]["revision"]
+repo, _ = checkout("fork")
 (ROOT / "target").mkdir(exist_ok=True)
 base = Path(tempfile.mkdtemp(prefix="shadow-", dir=ROOT / "target"))
 src = base / "source"
 src.mkdir()
 archive = base / "source.tar"
-sp.run(["git", "-C", repo, "archive", "-o", archive, PIN], check=True)
+sp.run(["git", "--no-lazy-fetch", "--no-replace-objects", "-C", repo, "archive", "-o", archive, PIN], check=True)
 sp.run(["tar", "xf", archive, "-C", src], check=True)
 archive.unlink()
 shutil.copy(HERE / "probe.h", src / "src")

@@ -4,7 +4,7 @@ Build the daemon, then run the consumer check from the project root.
 
 ```sh
 cargo build --offline --locked -p guider-daemon
-python3 verification/fixtures/insight/check.py
+python3 scripts/check.py --only insight
 ```
 
 The [check](check.py) requires Git, Python 3.10+, a C++17 compiler and wx-config with wxWidgets base libraries. Set `GUIDER_INSIGHT` to a local Git repository containing `0e8bfb29b43771f9db203ef959a53766d301fd7d` if the sibling `../openastro-guide-insight` is absent. Git exports just logparser.cpp and logparser.h from this revision (GPL-3.0-or-later). The [reader](read.cpp) links them in a temporary directory under target/insight. No upstream scripts, display, network service outside loopback or equipment are needed.

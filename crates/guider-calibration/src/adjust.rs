@@ -18,36 +18,7 @@ pub enum Side {
     East,
     West,
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Rotation {
-    Absent,
-    ReadFailed,
-    SkyOnly(f64),
-    Mechanical {
-        deg: f64,
-        driver_reverse: bool,
-        profile_reverse: bool,
-    },
-}
-impl Rotation {
-    /// Use None only for unsupported mechanical position. A transient failure
-    /// is ReadFailed and must not switch coordinate systems.
-    pub fn reading(
-        mechanical: Option<f64>,
-        sky: f64,
-        driver_reverse: bool,
-        profile_reverse: bool,
-    ) -> Self {
-        match mechanical {
-            Some(deg) => Self::Mechanical {
-                deg,
-                driver_reverse,
-                profile_reverse,
-            },
-            None => Self::SkyOnly(sky),
-        }
-    }
-}
+pub use guider_types::Rotation;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Saved {
     pub axes: Axes,

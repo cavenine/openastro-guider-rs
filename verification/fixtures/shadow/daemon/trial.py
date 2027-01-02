@@ -14,10 +14,15 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
+from importlib.util import module_from_spec, spec_from_file_location
+from oracle import compile_cpp, compile_c
+
 HERE = Path(__file__).resolve().parent
+
 base = Path(sys.argv[1]).resolve()
-sys.path.insert(0, str(base / "source/scripts"))
-import e2e_guide_scenarios as e
+spec = spec_from_file_location("e2e_guide_scenarios", base / "source/scripts/e2e_guide_scenarios.py")
+e = module_from_spec(spec)
+spec.loader.exec_module(e)
 
 
 def ports():
@@ -31,7 +36,7 @@ def ports():
 
 work = Path(tempfile.mkdtemp(prefix="trial-", dir=base))
 print(work, flush=True)
-sp.run(["cc", "-shared", "-fPIC", HERE / "local.c", "-ldl", "-o", work / "local.so"], check=True)
+compile_c(work / "local.so", HERE / "local.c", flags=["-shared", "-fPIC"], libs=["-ldl"])
 observe = "--observer" in sys.argv
 live = "--live" in sys.argv or observe
 if observe:
@@ -57,9 +62,9 @@ if observe:
         timeout=180,
     )
     observer_exe = root / "target" / target / "release/examples/daemon_probe"
-    sp.run(["cc", HERE.parent / "isolate.c", "-lseccomp", "-o", work / "isolate"], check=True)
+    compile_c(work / "isolate", HERE.parent / "isolate.c", libs=["-lseccomp"])
 if live:
-    sp.run(["c++", "-std=c++17", "-O2", HERE / "reader.cpp", "-o", work / "reader"], check=True)
+    compile_cpp(work / "reader", HERE / "reader.cpp")
 reader = observer = None
 
 

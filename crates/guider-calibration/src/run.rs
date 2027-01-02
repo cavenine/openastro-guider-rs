@@ -5,25 +5,13 @@ use crate::{
     fit::{Sample, fit_ra},
     wrap,
 };
-use Action::*;
 use Direction::*;
+use Transition::*;
 use std::f64::consts::FRAC_PI_2;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Direction {
-    West,
-    East,
-    North,
-    South,
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Reply {
-    Observed,
-    Unknown,
-    Refused,
-}
+pub use guider_types::{Direction, Reply};
 #[derive(Clone, Copy, Debug)]
-pub struct Frame {
+pub struct CalibrationFrame {
     pub number: u64,
     pub time_ms: u64,
     pub pos: Vec2,
@@ -90,16 +78,7 @@ impl Settings {
     pub fn clearing_px(self, rate: f64) -> f64 {
         rate / self.cos_dec().max(0.01) * self.step_ms as f64 * 0.6 * self.dec_to_ra_speed
     }
-    fn return_step(self, dir: Direction, rate: f64, total: u32) -> u32 {
-        let (base, limit, travel) = if dir == East {
-            (
-                self.ra_step_ms(),
-                self.max_ra_ms.min(total.div_ceil(4)),
-                self.max_move_px,
-            )
-        } else {
-            (self.step_ms, self.max_dec_ms, 0.8 * self.max_move_px)
-        };
+    fn return_step(self, base: u32, limit: u32, travel: f64, rate: f64) -> u32 {
         if self.fast {
             ((travel / rate).floor() as u32).min(limit).max(base)
         } else {
@@ -108,43 +87,96 @@ impl Settings {
     }
 }
 
-#[derive(Clone, Copy)]
+struct WestLeg {
+    initial: Vec2,
+    origin: Vec2,
+    steps: u32,
+    repeated: bool,
+    samples: Vec<Sample>,
+}
+
+struct RaSolution {
+    initial: Vec2,
+    angle: f64,
+    rate: f64,
+    drift: Vec2,
+}
+
+struct Clearing {
+    ra: RaSolution,
+    origin: Vec2,
+    previous: CalibrationFrame,
+    steps: u32,
+    accepted: u32,
+    repeated: bool,
+}
+
+struct NorthLeg {
+    ra: RaSolution,
+    origin: CalibrationFrame,
+    cleared_px: f64,
+    steps: u32,
+    repeated: bool,
+}
+
+struct Measured {
+    initial: Vec2,
+    axes: Axes,
+    north_end: Vec2,
+    cleared_px: f64,
+}
+
+// A return after lost frames has no solution to publish. Its only valid
+// continuation is a second attempt at the same axis.
+enum Return {
+    RetryWest(Vec2),
+    East {
+        ra: RaSolution,
+        samples: Vec<Sample>,
+        repeated: bool,
+    },
+    RetryNorth(RaSolution),
+    South(Measured),
+}
+
 enum Phase {
-    Cleared,
-    Out(Direction),
-    Return {
-        dir: Direction,
+    Start,
+    RestartWest(Vec2),
+    West(WestLeg),
+    Returning {
+        leg: Return,
         left: u32,
         step: u32,
-        retry: bool,
     },
-    Clearing,
-    Nudge,
-    Publish,
+    Clearing(Clearing),
+    North(NorthLeg),
+    Nudge {
+        measured: Measured,
+        south_px: f64,
+        count: u8,
+    },
+    Publish(RaSolution),
+    Cleared,
 }
+
+// An unfinished calibration always specifies how to resume on the next frame.
+enum Transition {
+    Pulse(Direction, u32, Phase),
+    Wait(Phase),
+    Complete(Axes),
+    RaOnly(RaSolution),
+    Failed(Failure),
+}
+
 pub struct Run {
     cfg: Settings,
     phase: Option<Phase>,
-    initial: Option<Vec2>,
-    start: Option<Frame>,
-    last: Option<Frame>,
-    seen: Option<Frame>,
-    pending: Option<Action>,
+    seen: Option<CalibrationFrame>,
+    pending: Option<(Direction, u32)>,
     refusals: u8,
-    steps: u32,
     lost: u64,
-    repeated: bool,
-    accepted: u32,
-    samples: Vec<Sample>,
-    signed_ms: f64,
-    ra: f64,
-    rate: f64,
-    drift: Vec2,
-    axes: Option<Axes>,
-    cleared_px: f64,
-    north_end: Vec2,
-    south_px: f64,
 }
+
 impl Run {
     pub fn new(cfg: Settings) -> Option<Self> {
         if !(1..=i32::MAX as u32 / 61).contains(&cfg.step_ms)
@@ -156,26 +188,11 @@ impl Run {
         }
         Some(Self {
             cfg,
-            phase: Some(Phase::Out(West)),
-            initial: None,
-            start: None,
-            last: None,
+            phase: Some(Phase::Start),
             seen: None,
             pending: None,
             refusals: 0,
-            steps: 0,
             lost: 0,
-            repeated: false,
-            accepted: 0,
-            samples: vec![],
-            signed_ms: 0.,
-            ra: 0.,
-            rate: 0.,
-            drift: Vec2::default(),
-            axes: None,
-            cleared_px: 0.,
-            north_end: Vec2::default(),
-            south_px: 0.,
         })
     }
     pub fn clear(&mut self) {
@@ -183,249 +200,332 @@ impl Run {
         self.pending = None;
     }
 
-    pub fn advance(&mut self, f: Frame, dec_enabled: bool) -> Action {
-        let Some(phase) = self.phase else {
-            return Stopped;
+    /// Dec can change between the final RA return and publication. Recheck
+    /// the live mode before publishing a single-axis result.
+    pub fn advance(&mut self, f: CalibrationFrame, dec_enabled: bool) -> Action {
+        let Some(phase) = self.phase.take() else {
+            return Action::Stopped;
         };
-        let result = self.observe(phase, f, dec_enabled);
-        match result {
-            Pulse(..) => self.pending = Some(result),
-            Wait => {}
-            _ => self.phase = None,
-        }
-        result
-    }
-    fn observe(&mut self, phase: Phase, f: Frame, dec_enabled: bool) -> Action {
-        if !f.pos.finite() {
-            return Failed(Failure::InvalidFrame);
+        let pending = self.pending.take();
+        if !f.pos.finite()
+            || self
+                .seen
+                .is_some_and(|prev| f.number <= prev.number || f.time_ms < prev.time_ms)
+        {
+            return Action::Failed(Failure::InvalidFrame);
         }
         if let Some(prev) = self.seen.replace(f) {
-            if f.number <= prev.number || f.time_ms < prev.time_ms {
-                return Failed(Failure::InvalidFrame);
-            }
             self.lost += f.number - prev.number - 1;
         }
-        if let Some(pulse) = self.pending.take()
+        let transition = if let Some((dir, ms)) = pending
             && f.reply == Reply::Refused
         {
             self.refusals += 1;
-
-            return if self.refusals >= 10 {
-                Failed(Failure::Refused)
-            } else {
-                pulse
-            };
-        }
-        self.refusals = 0;
-        let prev = self.last.replace(f).unwrap_or(f);
-        self.initial.get_or_insert(f.pos);
-        let origin = *self.start.get_or_insert(f);
-        if matches!(
-            phase,
-            Phase::Out(West)
-                | Phase::Return {
-                    dir: East,
-                    retry: false,
-                    ..
-                }
-        ) {
-            self.samples.push(Sample {
-                pulse_ms: self.signed_ms,
-                time_ms: f.time_ms as f64,
-                position: f.pos,
-            });
-        }
-        match phase {
-            Phase::Cleared => Failed(Failure::Cleared),
-            Phase::Out(dir) => self.outward(f, origin, dir),
-            Phase::Return {
-                dir,
-                left,
-                step,
-                retry,
-            } => self.back(f, dir, left, step, retry, dec_enabled),
-            Phase::Clearing => self.clearing(f, prev, origin),
-            Phase::Nudge => self.nudge(f),
-            Phase::Publish => {
-                if dec_enabled {
-                    Failed(Failure::ModeChanged)
-                } else {
-                    RaOnly {
-                        angle: self.ra,
-                        rate: self.rate,
-                    }
-                }
+            if self.refusals >= 10 {
+                return Action::Failed(Failure::Refused);
             }
+            Pulse(dir, ms, phase)
+        } else {
+            self.refusals = 0;
+            self.transition(phase, f, dec_enabled)
+        };
+        match transition {
+            Pulse(dir, ms, phase) => {
+                self.phase = Some(phase);
+                self.pending = Some((dir, ms));
+                Action::Pulse(dir, ms)
+            }
+            Wait(phase) => {
+                self.phase = Some(phase);
+                Action::Wait
+            }
+            Complete(axes) => Action::Complete(axes),
+            RaOnly(ra) => Action::RaOnly {
+                angle: ra.angle,
+                rate: ra.rate,
+            },
+            Failed(failure) => Action::Failed(failure),
         }
     }
-    fn outward(&mut self, f: Frame, origin: Frame, dir: Direction) -> Action {
-        let ra = dir == West;
-        let step = if ra {
-            self.cfg.ra_step_ms()
-        } else {
-            self.cfg.step_ms
-        };
-        let back = if ra { East } else { South };
-        let total = self.steps * step;
-        if self.lost > 10 && !self.repeated {
-            self.phase = Some(Phase::Return {
-                dir: back,
+
+    fn transition(&mut self, phase: Phase, f: CalibrationFrame, dec_enabled: bool) -> Transition {
+        match phase {
+            Phase::Start => self.start_west(f, f.pos, false),
+            Phase::RestartWest(initial) => self.start_west(f, initial, true),
+            Phase::West(leg) => self.west(f, leg),
+            Phase::Returning { leg, left, step } => self.returning(f, leg, left, step, dec_enabled),
+            Phase::Clearing(state) => self.clearing(f, state),
+            Phase::North(leg) => self.north(f, leg),
+            Phase::Nudge {
+                measured,
+                south_px,
+                count,
+            } => self.nudge(f, measured, south_px, count),
+            Phase::Publish(_) if dec_enabled => Failed(Failure::ModeChanged),
+            Phase::Publish(ra) => RaOnly(ra),
+            Phase::Cleared => Failed(Failure::Cleared),
+        }
+    }
+
+    fn start_west(&self, f: CalibrationFrame, initial: Vec2, repeated: bool) -> Transition {
+        self.west(
+            f,
+            WestLeg {
+                initial,
+                origin: f.pos,
+                steps: 0,
+                repeated,
+                samples: vec![],
+            },
+        )
+    }
+
+    fn west(&self, f: CalibrationFrame, mut leg: WestLeg) -> Transition {
+        let step = self.cfg.ra_step_ms();
+        let total = leg.steps * step;
+        if self.lost > 10 && !leg.repeated {
+            return Wait(Phase::Returning {
+                leg: Return::RetryWest(leg.initial),
                 left: total,
                 step,
-                retry: true,
             });
-            return Wait;
         }
-        let delta = f.pos - origin.pos;
+        leg.samples.push(f.sample(total));
+        let delta = leg.origin - f.pos;
         let distance = delta.length();
         if distance < self.cfg.distance_px {
-            if self.steps > 60 {
-                return Failed(if ra {
-                    Failure::RaStalled
-                } else {
-                    Failure::DecStalled
-                });
+            if leg.steps > 60 {
+                return Failed(Failure::RaStalled);
             }
-            self.steps += 1;
-            if ra {
-                self.signed_ms += step as f64;
-            }
-            return Pulse(dir, step);
+            leg.steps += 1;
+            return Pulse(West, step, Phase::West(leg));
         }
-        let rate = if ra {
-            self.ra = (origin.pos - f.pos).angle();
-            self.rate = distance / total as f64;
-            self.rate
-        } else {
-            let Some(axes) = measure_north(
-                self.ra,
-                self.rate,
-                delta,
-                self.drift * ((f.time_ms - origin.time_ms) as f64),
-                total,
-                self.cfg.square,
-            ) else {
-                return Failed(Failure::DecStalled);
-            };
-            self.axes = Some(axes);
-            self.north_end = f.pos;
-            axes.px_per_ms().1
+        let rate = distance / total as f64;
+        let ra = RaSolution {
+            initial: leg.initial,
+            angle: delta.angle(),
+            rate,
+            drift: Vec2::default(),
         };
-        let step = self.cfg.return_step(back, rate, total);
-        self.send_back(back, total, step, false)
-    }
-    fn send_back(&mut self, dir: Direction, left: u32, step: u32, retry: bool) -> Action {
-        let duration = step.min(left);
-        self.phase = Some(Phase::Return {
-            dir,
-            left: left - duration,
+        let step = self.cfg.return_step(
             step,
-            retry,
-        });
-        if dir == East {
-            self.signed_ms -= duration as f64;
-        }
-        Pulse(dir, duration)
+            self.cfg.max_ra_ms.min(total.div_ceil(4)),
+            self.cfg.max_move_px,
+            rate,
+        );
+        Self::send_back(
+            Return::East {
+                ra,
+                samples: leg.samples,
+                repeated: leg.repeated,
+            },
+            total,
+            step,
+        )
     }
-    fn back(
+
+    fn north(&self, f: CalibrationFrame, mut leg: NorthLeg) -> Transition {
+        let step = self.cfg.step_ms;
+        let total = leg.steps * step;
+        if self.lost > 10 && !leg.repeated {
+            return Wait(Phase::Returning {
+                leg: Return::RetryNorth(leg.ra),
+                left: total,
+                step,
+            });
+        }
+        let delta = f.pos - leg.origin.pos;
+        if delta.length() < self.cfg.distance_px {
+            if leg.steps > 60 {
+                return Failed(Failure::DecStalled);
+            }
+            leg.steps += 1;
+            return Pulse(North, step, Phase::North(leg));
+        }
+        let Some(axes) = measure_north(
+            leg.ra.angle,
+            leg.ra.rate,
+            delta,
+            leg.ra.drift * ((f.time_ms - leg.origin.time_ms) as f64),
+            total,
+            self.cfg.square,
+        ) else {
+            return Failed(Failure::DecStalled);
+        };
+        let step = self.cfg.return_step(
+            step,
+            self.cfg.max_dec_ms,
+            0.8 * self.cfg.max_move_px,
+            axes.px_per_ms().1,
+        );
+        Self::send_back(
+            Return::South(Measured {
+                initial: leg.ra.initial,
+                axes,
+                north_end: f.pos,
+                cleared_px: leg.cleared_px,
+            }),
+            total,
+            step,
+        )
+    }
+
+    fn send_back(leg: Return, left: u32, step: u32) -> Transition {
+        let duration = step.min(left);
+        let direction = match leg {
+            Return::RetryWest(_) | Return::East { .. } => East,
+            Return::RetryNorth(_) | Return::South(_) => South,
+        };
+        Pulse(
+            direction,
+            duration,
+            Phase::Returning {
+                leg,
+                left: left - duration,
+                step,
+            },
+        )
+    }
+
+    fn returning(
         &mut self,
-        f: Frame,
-        dir: Direction,
+        f: CalibrationFrame,
+        mut leg: Return,
         left: u32,
         step: u32,
-        retry: bool,
         dec_enabled: bool,
-    ) -> Action {
+    ) -> Transition {
+        // The remaining East travel equals the net West pulse time.
+        if let Return::East { samples, .. } = &mut leg {
+            samples.push(f.sample(left));
+        }
         if left > 0 {
-            return self.send_back(dir, left, step, retry);
+            return Self::send_back(leg, left, step);
         }
-        self.steps = 0;
-        if retry || (dir == East && self.lost > 10 && !self.repeated) {
-            self.repeated = true;
-            self.lost = 0;
-            if dir == East {
-                self.phase = Some(Phase::Out(West));
-                self.samples.clear();
-                self.start = None;
-            } else {
-                self.start_clearing(f);
+        match leg {
+            Return::RetryWest(initial) => self.restart_west(initial),
+            Return::RetryNorth(ra) => Wait(Phase::Clearing(Clearing::new(ra, f, true))),
+            Return::East {
+                mut ra,
+                samples,
+                repeated,
+            } => {
+                if self.lost > 10 && !repeated {
+                    return self.restart_west(ra.initial);
+                }
+                if let Some(fit) = fit_ra(&samples, repeated) {
+                    ra.angle = (Vec2::default() - fit.motion).angle();
+                    ra.rate = fit.motion.length();
+                    ra.drift = fit.drift;
+                }
+                if !dec_enabled {
+                    return Wait(Phase::Publish(ra));
+                }
+                self.clearing(f, Clearing::new(ra, f, false))
             }
-            return Wait;
+            Return::South(measured) => {
+                let south_px = measured.axes.to_mount(measured.north_end - f.pos).1;
+                self.nudge(f, measured, south_px, 0)
+            }
         }
-        if dir == East {
-            if let Some(fit) = fit_ra(&self.samples, self.repeated) {
-                self.ra = (Vec2::default() - fit.motion).angle();
-                self.rate = fit.motion.length();
-                self.drift = fit.drift;
-            }
-            self.repeated = false;
-            if !dec_enabled {
-                self.phase = Some(Phase::Publish);
-                return Wait;
-            }
-            self.start_clearing(f);
-            return self.clearing(f, f, f);
-        }
-        self.south_px = self.axes.unwrap().to_mount(self.north_end - f.pos).1;
-        self.phase = Some(Phase::Nudge);
-        self.nudge(f)
     }
-    fn start_clearing(&mut self, f: Frame) {
-        self.start = Some(f);
-        self.phase = Some(Phase::Clearing);
-        self.accepted = 0;
+
+    fn restart_west(&mut self, initial: Vec2) -> Transition {
+        self.lost = 0;
+        Wait(Phase::RestartWest(initial))
     }
-    fn clearing(&mut self, f: Frame, prev: Frame, origin: Frame) -> Action {
+
+    fn clearing(&mut self, f: CalibrationFrame, mut state: Clearing) -> Transition {
         let step = self.cfg.step_ms;
-        let dist = (f.pos - origin.pos).length();
-        let last = (prev.pos - origin.pos).length();
-        if self.steps > 0 {
-            if (f.pos - prev.pos).length() >= self.cfg.clearing_px(self.rate) {
-                if self.accepted == 0 || dist > last {
-                    self.accepted += 1;
+        let dist = (f.pos - state.origin).length();
+        let last = (state.previous.pos - state.origin).length();
+        if state.steps > 0 {
+            if (f.pos - state.previous.pos).length() >= self.cfg.clearing_px(state.ra.rate) {
+                if state.accepted == 0 || dist > last {
+                    state.accepted += 1;
                 } else {
-                    self.accepted = 0;
+                    state.accepted = 0;
                 }
             } else if dist < last {
-                self.accepted = 0;
+                state.accepted = 0;
             }
         }
-        if self.accepted >= 3 {
-            self.steps = 1;
-            self.start = Some(prev);
-        } else if self.steps < (60000 / step).max(8) && dist < self.cfg.distance_px {
-            self.steps += 1;
-            return Pulse(North, step);
+        let (origin, steps) = if state.accepted >= 3 {
+            (state.previous, 1)
+        } else if state.steps < (60000 / step).max(8) && dist < self.cfg.distance_px {
+            state.steps += 1;
+            state.previous = f;
+            return Pulse(North, step, Phase::Clearing(state));
         } else if dist >= 3. {
-            self.steps = 0;
-            self.start = Some(f);
+            (f, 0)
         } else {
             return Failed(Failure::Backlash);
-        }
-        self.cleared_px = (prev.pos - self.initial.unwrap()).length();
-        self.phase = Some(Phase::Out(North));
+        };
+        let cleared_px = (state.previous.pos - state.ra.initial).length();
         self.lost = 0;
-        self.outward(f, self.start.unwrap(), North)
+        self.north(
+            f,
+            NorthLeg {
+                ra: state.ra,
+                origin,
+                steps,
+                cleared_px,
+                repeated: state.repeated,
+            },
+        )
     }
-    fn nudge(&mut self, f: Frame) -> Action {
-        let axes = self.axes.unwrap();
-        let origin = self.initial.unwrap();
-        let v = f.pos - origin;
-        let north = self.north_end - origin;
+
+    fn nudge(
+        &self,
+        f: CalibrationFrame,
+        measured: Measured,
+        south_px: f64,
+        count: u8,
+    ) -> Transition {
+        let axes = measured.axes;
+        let v = f.pos - measured.initial;
+        let north = measured.north_end - measured.initial;
         let distance = v.length();
         let cosine = (v.0 * north.0 + v.1 * north.1) / (distance * north.length());
         let dec = axes.to_mount(v).1;
         if cosine > 40_f64.to_radians().cos()
-            && self.steps <= 3
+            && count <= 3
             && distance > 2.
-            && distance < self.cfg.distance_px + self.cleared_px
-            && dec * self.south_px > 0.
+            && distance < self.cfg.distance_px + measured.cleared_px
+            && dec * south_px > 0.
         {
-            self.steps += 1;
+            let next = Phase::Nudge {
+                measured,
+                south_px,
+                count: count + 1,
+            };
             let ms = (dec.abs().min(self.cfg.max_move_px) / axes.px_per_ms().1).floor() as u32;
-            return Pulse(South, ms.min(self.cfg.step_ms));
+            return Pulse(South, ms.min(self.cfg.step_ms), next);
         }
         Complete(axes)
+    }
+}
+
+impl Clearing {
+    fn new(ra: RaSolution, first: CalibrationFrame, repeated: bool) -> Self {
+        Self {
+            ra,
+            origin: first.pos,
+            previous: first,
+            steps: 0,
+            accepted: 0,
+            repeated,
+        }
+    }
+}
+
+impl CalibrationFrame {
+    fn sample(self, pulse_ms: u32) -> Sample {
+        Sample {
+            pulse_ms: f64::from(pulse_ms),
+            time_ms: self.time_ms as f64,
+            position: self.pos,
+        }
     }
 }
 /// Remove drift before measuring North. Only the perpendicular component

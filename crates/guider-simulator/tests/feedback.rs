@@ -1,4 +1,4 @@
-use guider_session::{Config, Direction::*, Frame, Input, Output, Reply, Session};
+use guider_session::{Config, Direction::*, Event, Frame, Input, Reply, Request, Session};
 use guider_simulator::Mount;
 use std::{
     io::{BufRead, BufReader, Write},
@@ -24,7 +24,7 @@ fn trajectory(seed: u32, mut decide: impl FnMut(u32, Vec<u16>) -> Decision) -> V
     (0..120)
         .map(|k| {
             let field = mount.field(k);
-            let result = decide(k, mount.render(k, seed));
+            let result = decide(k, mount.render(k, seed, Config::REFERENCE_SIZE));
             if k != 35 {
                 mount.apply(result.ms);
             }
@@ -37,34 +37,38 @@ fn rust(seed: u32) -> Vec<Row> {
     let mut session = Session::new(Config::reference());
     let mut outputs = session.step(0, Input::Guide);
     trajectory(seed, |k, pixels| {
-        let Some(Output::Capture(id, 1000)) = outputs.last() else {
+        let Some(Request::Capture(id, 1000, _)) = outputs.request else {
             panic!("cycle {k}: missing capture {outputs:?}");
         };
         let ready = u64::from(k) * 2000 + 1100;
-        let image = Input::Image(*id, Frame::new(33, 33, pixels, 65535).unwrap());
+        let (width, height) = Config::REFERENCE_SIZE;
+        let image = Input::Image(id, Frame::new(width, height, pixels, 65535).unwrap());
         let start = Instant::now();
         outputs = session.step(ready, image);
         let runtime_ns = start.elapsed().as_nanos();
         let star = session.measurement().unwrap();
         let measured = star.found().then_some([star.x - 16., star.y - 16.]);
         assert_eq!(
-            outputs.contains(&Output::StarLost),
+            outputs.events.contains(&Event::StarLost),
             matches!(k, 80 | 81),
             "loss at {k}"
         );
         assert_eq!(
-            outputs.contains(&Output::Recovered),
+            outputs.events.contains(&Event::Recovered),
             k == 82,
             "recovery at {k}"
         );
         assert_eq!(
-            outputs.iter().any(|o| matches!(o, Output::Correction(..))),
+            outputs
+                .events
+                .iter()
+                .any(|o| matches!(o, Event::Planned(..))),
             k != 0 && measured.is_some(),
             "cycle {k}"
         );
         let mut ms = [0, 0];
         let mut elapsed = 0;
-        while let Some(&Output::Pulse(id, dir, duration)) = outputs.last() {
+        while let Some(Request::Pulse(id, dir, duration)) = outputs.request {
             let (axis, sign) = match dir {
                 West => (0, 1),
                 East => (0, -1),

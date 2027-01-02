@@ -1,55 +1,24 @@
 """Build the pinned PHD2 single-star finder in a caller-owned scratch directory."""
 
-from hashlib import sha256
-import os
 from pathlib import Path
 import subprocess
 import tempfile
-from urllib.request import urlopen
-
-PIN = "9174a18034f2423a5365bffea421b282a08f280c"
-DIGESTS = {
-    "star.cpp": "ab44faa287a4e4daeca2336b117f304fcaf2020ed04352c433287c71a6b5355f",
-    "star.h": "0f296a68624200a94db25593133db4cbf0bbf4ee0459e9558aba533198b85c82",
-}
-
-
-def source(name):
-    url = f"https://raw.githubusercontent.com/OpenPHDGuiding/phd2/{PIN}/src/{name}"
-    with urlopen(url, timeout=30) as response:
-        data = response.read(100_000)
-    if sha256(data).hexdigest() != DIGESTS[name]:
-        raise ValueError(f"Unexpected source digest for {name} at {PIN}")
-    return data
+from oracle import compile_cpp, pinned
 
 
 def build(work: Path) -> Path:
     work.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(dir=work.resolve(), prefix="phd-"))
     # Keep the original notices, Star declarations and explicit-seed overload.
-    header = source("star.h").split(b"class GuideStar :")[0]
-    finder = source("star.cpp").split(
+    header = pinned("phd2", "src/star.h").split(b"class GuideStar :")[0]
+    finder = pinned("phd2", "src/star.cpp").split(
         b"bool Star::Find(const usImage *pImg, int searchRegion, FindMode"
     )[0]
     (folder / "star.h").write_bytes(header + b"#endif\n")
     (folder / "point.h").write_text(POINT)
     (folder / "phd.h").write_text(SHIM)
     (folder / "finder.cpp").write_bytes(finder + MAIN.encode())
-    binary = folder / "phd-star"
-    subprocess.run(
-        [
-            os.getenv("CXX", "c++"),
-            "-std=c++17",
-            "-ffp-contract=off",
-            "-O2",
-            folder / "finder.cpp",
-            "-o",
-            binary,
-        ],
-        check=True,
-        timeout=60,
-    )
-    return binary
+    return compile_cpp(folder / "phd-star", folder / "finder.cpp")
 
 
 POINT = """

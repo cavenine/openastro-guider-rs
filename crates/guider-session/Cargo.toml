@@ -6,6 +6,7 @@ publish.workspace = true
 description = "Equipment orchestration and timing"
 
 [dependencies]
+guider-types = { path = "../guider-types" }
 guider-core = { path = "../guider-core" }
 guider-calibration = { path = "../guider-calibration" }
 guider-image = { path = "../guider-image" }

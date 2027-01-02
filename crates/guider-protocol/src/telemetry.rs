@@ -1,5 +1,6 @@
-use super::*;
-use guider_session::{Output, Star, Vec2};
+use crate::{Snapshot, event, log};
+use guider_session::{Event, Star, Vec2};
+use serde_json::Value;
 
 #[derive(Clone, Copy)]
 pub(super) struct Tracking {
@@ -58,7 +59,7 @@ impl Snapshot {
         host: &str,
         utc_ms: u64,
         sample: ReplaySample,
-        outputs: &[Output],
+        outputs: &[Event],
     ) -> Vec<Value> {
         let ReplaySample {
             frame,
@@ -84,7 +85,7 @@ impl Snapshot {
         let mut events = vec![];
         for output in outputs {
             match *output {
-                Output::GuidingStarted => {
+                Event::GuidingStarted => {
                     self.tracking = Some(Tracking {
                         lock: [lock.0, lock.1],
                         star: Some(position),
@@ -92,7 +93,7 @@ impl Snapshot {
                     events.push(make("StartGuiding"));
                     events.push(self.state_event(host, utc_ms));
                 }
-                Output::StarLost => {
+                Event::StarLost => {
                     if let Some(t) = &mut self.tracking {
                         t.star = None
                     }
@@ -101,17 +102,17 @@ impl Snapshot {
                     events.push(loss);
                     events.push(self.state_event(host, utc_ms));
                 }
-                Output::Recovered => {
+                Event::Recovered => {
                     if let Some(t) = &mut self.tracking {
                         t.star = Some(position)
                     }
                     events.push(self.state_event(host, utc_ms));
                 }
-                Output::SettleBegin => {
+                Event::SettleBegin => {
                     self.settling = true;
                     events.push(make("SettleBegin"))
                 }
-                Output::Settling(locked, ms) => {
+                Event::Settling(locked, ms) => {
                     let mut e = make("Settling");
                     e["StarLocked"] = locked.into();
                     e["Time"] = (ms as f64 / 1000.).into();
@@ -119,11 +120,11 @@ impl Snapshot {
                     e["Distance"] = distance.into();
                     events.push(e)
                 }
-                Output::SettleDone(ok, total, drops) => {
+                Event::SettleDone(ok, total, drops) => {
                     let e = self.settle_done(host, utc_ms, ok, total, drops);
                     events.push(e)
                 }
-                Output::Correction(Vec2(x, y), plan) => {
+                Event::Correction(Vec2(x, y), plan) => {
                     self.tracking = Some(Tracking {
                         lock: [lock.0, lock.1],
                         star: Some(position),
@@ -152,7 +153,7 @@ impl Snapshot {
                     }
                     events.push(e)
                 }
-                Output::GuidingStopped => {
+                Event::GuidingStopped => {
                     self.tracking = None;
                     events.push(make("GuidingStopped"));
                     events.push(self.state_event(host, utc_ms))

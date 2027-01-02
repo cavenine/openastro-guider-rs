@@ -2,7 +2,7 @@
 
 import json
 import os
-import shutil
+from ignored_test import run_ignored
 import subprocess
 import tempfile
 import time
@@ -73,20 +73,10 @@ def main():
     check_loopback(SERVER)
     with ExitStack() as stack:
         env = os.environ.copy()
-        if not shutil.which("cargo"):
-            env["PATH"] += os.pathsep + str(Path.home() / ".cargo/bin")
         env["CARGO_NET_OFFLINE"] = "true"
         for kind in ("camera", "telescope", "rotator"):
             env["BRIDGE_" + kind.upper()] = stack.enter_context(simulated_device(kind))
-        result = subprocess.run(
-            ["cargo", "test", "--locked", "-p", "guider-alpaca", "--test", "bridge",
-             "--", "--ignored", "--nocapture", "--exact", "bridge"],
-            cwd=ROOT, env=env, timeout=120, stdout=subprocess.PIPE, text=True,
-        )
-        print(result.stdout, end="")
-        result.check_returncode()
-        if "test result: ok. 1 passed;" not in result.stdout:
-            raise RuntimeError("Expected one passing Bridge integration test")
+        run_ignored("guider-alpaca", "bridge", "bridge", env=env)
 
 
 if __name__ == "__main__":

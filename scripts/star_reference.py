@@ -1,20 +1,14 @@
 """Capture the isolated fork star finder. Compare only, never replace reviewed data."""
 import json
 import math
-import os
 from pathlib import Path
 import struct
 import subprocess
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
+from oracle import REF, ROOT, compile_cpp, pinned
+
 CASES = ROOT / "verification/fixtures/stars"
-PIN = "c6a483dcfeceb6f2a3ebb637c4a261530a821b4e"
-
-
-def source(path):
-    repo = os.getenv("GUIDER_CPP", ROOT.parent / "openastro-guider")
-    return subprocess.check_output(["git", "-C", repo, "show", f"{PIN}:{path}"], timeout=30)
 
 
 def images():
@@ -57,20 +51,16 @@ def images():
     for name, x, y in [("palomar",12,12),("field",12,12)]:
         rows = json.loads((CASES.parent / "image" / (name+".json")).read_text())
         yield case(name, sum(rows, []), len(rows[0]), x, y, radius=6)
-    fits = source("simimage.fit")
+    fits = pinned("fork", "simimage.fit")
     crop = [p+32768 for row in range(56,97)
             for p in struct.unpack_from(">41h", fits, 2880+2*(800*row+452))]
     yield case("simimage", crop, 41, 20, 20, radius=15, limit=0)
 
 
-def build(tmp, read=source):
+def build(tmp):
     for filename in ["star_find_core.cpp", "star_find_core.h"]:
-        (tmp / filename).write_bytes(read("src/"+filename))
-    binary = tmp / "star"
-    subprocess.run([os.getenv("CXX", "c++"), "-std=c++17", "-ffp-contract=off", "-O2", "-I", tmp,
-                    ROOT / "verification/reference/stars.cpp", tmp / "star_find_core.cpp",
-                    "-o", binary], check=True, timeout=60)
-    return binary
+        (tmp / filename).write_bytes(pinned("fork", "src/" + filename))
+    return compile_cpp(tmp / "star", REF / "stars.cpp", tmp / "star_find_core.cpp", includes=[tmp])
 
 
 def capture(tmp):

@@ -1,10 +1,13 @@
 //! Single-star closed-loop decisions. The caller supplies monotonic milliseconds,
 //! camera pixels, a selected seed and a validated calibration.
-use guider_algorithms::{Hysteresis, resist_switch::ResistSwitch};
-pub use guider_calibration::{Axes, Vec2};
+use guider_algorithms::{
+    AxisController, Hysteresis, filters::Identity, resist_switch::ResistSwitch,
+};
+pub use guider_calibration::Axes;
 pub use guider_image::Frame;
-use guider_stars::tracking::{Decision, Observation as Detection, Tracker};
+use guider_stars::tracking::{self, Decision, Tracker};
 pub use guider_stars::{Search, Star, Status as StarStatus};
+pub use guider_types::Vec2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DecMode {
@@ -109,15 +112,15 @@ pub enum Profile {
     Identity,
     RedCat,
 }
-pub enum Controllers {
-    Identity,
-    RedCat(Hysteresis, ResistSwitch),
+pub struct Controllers {
+    ra: Box<dyn AxisController>,
+    dec: Box<dyn AxisController>,
 }
 impl Profile {
     pub fn build(self) -> Controllers {
         match self {
-            Self::Identity => Controllers::Identity,
-            Self::RedCat => Controllers::RedCat(
+            Self::Identity => Controllers::new(Identity, Identity),
+            Self::RedCat => Controllers::new(
                 Hysteresis::new(0.9, 0.1, 0.08),
                 ResistSwitch::new(0.08, 0.75, true),
             ),
@@ -125,17 +128,18 @@ impl Profile {
     }
 }
 impl Controllers {
-    pub fn reset(&mut self) {
-        if let Self::RedCat(ra, dec) = self {
-            ra.reset();
-            dec.reset();
+    pub fn new(ra: impl AxisController + 'static, dec: impl AxisController + 'static) -> Self {
+        Self {
+            ra: Box::new(ra),
+            dec: Box::new(dec),
         }
     }
+    pub fn reset(&mut self) {
+        self.ra.reset();
+        self.dec.reset();
+    }
     pub fn correct(&mut self, d: Vec2) -> Vec2 {
-        match self {
-            Self::Identity => d,
-            Self::RedCat(ra, dec) => Vec2(ra.correct(d.0), dec.correct(d.1).correction_px),
-        }
+        Vec2(self.ra.correct(d.0), self.dec.correct(d.1))
     }
 }
 
@@ -167,7 +171,7 @@ impl Primary {
             self.seed.1.round() as i32,
         );
         self.last = Some(star);
-        let decision = self.tracker.update(Detection {
+        let decision = self.tracker.update(tracking::Observation {
             star,
             time_ms: now,
             exposure_ms,

@@ -1,4 +1,5 @@
-use guider_algorithms::resist_switch::ResistSwitch;
+use guider_algorithms::AxisController;
+use guider_algorithms::resist_switch::{ResistSwitch, Veto};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -34,11 +35,18 @@ fn reproduces_resist_switch_trace() {
                 controller.set_fast_switch(v);
             } else {
                 let input = step.as_f64().unwrap();
-                let result = controller.correct(input);
+                let result = controller.correct_with_veto(input);
+                let veto = match result.veto {
+                    Veto::None => "None",
+                    Veto::BelowMinMove => "BelowMinMove",
+                    Veto::NotCompelling => "NotCompelling",
+                    Veto::NotGettingWorse => "NotGettingWorse",
+                    Veto::Overshoot => "Overshoot",
+                };
                 let actual = json!([
                     result.correction_px,
                     result.direction,
-                    format!("{:?}", result.veto),
+                    veto,
                     result.fast_switched,
                     result.switched,
                     controller.history()
@@ -66,8 +74,8 @@ proptest! {
         let mut negative = ResistSwitch::new(0.25, 0.75, fast);
         for input in inputs {
             let value = f64::from(input) / 16.0;
-            let a = positive.correct(value);
-            let b = negative.correct(-value);
+            let a = positive.correct_with_veto(value);
+            let b = negative.correct_with_veto(-value);
             prop_assert_eq!(a.correction_px, -b.correction_px);
             prop_assert_eq!(a.direction, -b.direction);
             prop_assert_eq!(a.veto, b.veto);
@@ -80,11 +88,11 @@ proptest! {
 #[test]
 fn gain_update_preserves_direction_and_history() {
     let mut controller = ResistSwitch::new(0.25, 1.0, true);
-    controller.correct(1.0);
+    controller.correct_with_veto(1.0);
     let history = *controller.history();
     controller.set_aggression(0.5);
     assert_eq!(*controller.history(), history);
-    let next = controller.correct(0.25);
+    let next = controller.correct_with_veto(0.25);
     assert!(!next.switched);
     assert_eq!(next.correction_px, 0.125);
 }
@@ -92,16 +100,16 @@ fn gain_update_preserves_direction_and_history() {
 #[test]
 fn fast_switch_toggle_takes_effect_without_resetting_the_axis() {
     let mut controller = ResistSwitch::new(0.25, 1.0, true);
-    controller.correct(-1.0);
+    controller.correct_with_veto(-1.0);
     let history = *controller.history();
     controller.set_fast_switch(false);
     assert_eq!(*controller.history(), history);
-    let resisted = controller.correct(1.0);
+    let resisted = controller.correct_with_veto(1.0);
     assert!(!resisted.fast_switched);
     assert_eq!(resisted.direction, -1);
     assert_eq!(resisted.correction_px, 0.0);
     controller.set_fast_switch(true);
-    let accepted = controller.correct(1.0);
+    let accepted = controller.correct_with_veto(1.0);
     assert!(accepted.fast_switched);
     assert_eq!(accepted.direction, 1);
     assert_eq!(accepted.correction_px, 1.0);

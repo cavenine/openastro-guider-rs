@@ -84,7 +84,7 @@ first. From the Rust root, run this session separately from the earlier probes.
 
 ```sh
 cargo build --locked -p guider-daemon
-python3 -B verification/fixtures/bridge/alpha.py bash verification/fixtures/ara/run.sh --bridge-simulator
+PYTHONPATH="$PWD/scripts" python3 -B verification/fixtures/bridge/alpha.py bash verification/fixtures/ara/run.sh --bridge-simulator
 ```
 
 The launcher supplies ephemeral loopback ports and an empty pulse ledger.

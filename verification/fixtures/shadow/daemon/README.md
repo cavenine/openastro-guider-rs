@@ -4,6 +4,8 @@ Use a local Git mirror of [the pinned fork](https://github.com/open-astro/openas
 
 ```sh
 set -e
+export PYTHONPATH="$PWD/scripts${PYTHONPATH:+:$PYTHONPATH}"
+export GUIDER_CPP="$PWD/target/fork.git"
 probe=verification/fixtures/shadow/daemon
 mkdir -p target
 uv venv target/daemon-venv

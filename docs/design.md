@@ -187,54 +187,19 @@ Enforce dependency direction through Cargo. The mathematical and guiding crates 
 
 ## 5. The guiding engine
 
-Model the engine as an explicit state machine that consumes inputs and produces decisions. The following Rust sketches illustrate the proposed interfaces.
+The [session](../crates/guider-session/src/lib.rs) consumes explicit commands and equipment completions. Its clock is supplied by the caller. Each step separates ordered telemetry from the single equipment operation the caller can start.
 
 ```rust
-pub struct GuidingEngine {
-    state: GuidingState,
-    calibration: Calibration,
-    tracker: StarTracker,
-    ra: GuideAlgorithm,
-    dec: GuideAlgorithm,
-    settings: GuideSettings,
-}
-
-impl GuidingEngine {
-    pub fn step(&mut self, input: Input) -> Output {
-        // Evaluate input and advance guiding state.
-        todo!()
-    }
-}
-```
-
-Inputs represent things that have happened.
-
-```rust
-pub enum Input {
-    FrameReceived(Frame),
-    ExposureFailed(CameraError),
-    PulseCompleted(PulseResult),
-    MountPositionChanged(MountPosition),
-    Command(Command),
-    TimerElapsed(TimerId),
-}
-```
-
-Outputs describe what should happen next.
-
-```rust
-pub struct Output {
-    pub effects: Vec<Effect>,
+pub struct Step {
     pub events: Vec<Event>,
-}
-
-pub enum Effect {
-    StartExposure(ExposureRequest),
-    PulseGuide(GuidePulse),
-    ScheduleTimer(TimerRequest),
-    AbortExposure,
+    pub request: Option<Request>,
+    pub cancel: Option<u64>,
 }
 ```
+
+The session reports `Planned` when it computes a move. Shadow comparison can inspect the demand immediately. A zero move produces `Correction` at once. Otherwise the session emits `Correction` only after the final observed reply, accounting for any deferred Dec pulse suppressed by Stop or pause. The daemon publishes that result unchanged. Observation here means the worker observed completion. Only subsequent measurements establish physical motion.
+
+A request carries its own ID and either an exposure with a capture area or a pulse with direction and duration. Cancellation names the outstanding ID. The operation still owes a terminal reply. An event such as star loss cannot silently change a worker's capture area. Replaying an old request must never repeat a pulse.
 
 The session controller executes those effects and feeds results back into the engine. This separation allows the same guiding implementation to run in four environments without modification.
 
@@ -247,24 +212,7 @@ The session controller executes those effects and feeds results back into the en
 
 ### Guiding state
 
-Use Rust’s type system to make invalid state combinations difficult to represent.
-
-```rust
-pub enum GuidingState {
-    Idle,
-    Looping(LoopingState),
-    SelectingStars(SelectionState),
-    Calibrating(CalibrationRun),
-    Guiding(TrackingState),
-    Dithering(DitherState),
-    Settling(SettleState),
-    Recovering(RecoveryState),
-    Stopping(StopState),
-    Faulted(GuidingFault),
-}
-```
-
-This is an illustrative starting point. Derive the actual state model from existing behavior, including independent concerns such as capture, pause, and settling that may overlap.
+The session distinguishes idle, single exposure, acquiring, calibrating, guiding and stopping. The calibration run owns each axis's measurements and return travel. Guiding owns its controllers and settling progress. Pause and pending work can overlap these modes. A single copy of the current axes supplies dithering, projection and pulse planning.
 
 Introduce explicit domain types to distinguish coordinate systems, units, and direction conventions.
 

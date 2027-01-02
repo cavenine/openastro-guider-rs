@@ -18,7 +18,7 @@ Track coverage as each capability lands. Keep approved cases that lack an implem
 
 ## Run locally
 
-1. Run `python3 scripts/check.py` for formatting, Clippy, workspace tests and the pinned historical pilots.
+1. Run `python3 scripts/check.py` for runner tests, formatting, Clippy, workspace tests, the historical pilots, defect maps, observer isolation and deliberate mismatch recovery. Use `--fetch` to populate missing caches as CI does. See [additional reference checks](../README.md#run-the-checks) for targeted rebuilds.
 2. Install the coverage tools once with `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov --locked --version 0.9.4`. For a project-local install add `--root target/tools` to the Cargo command.
 3. Run `python3 scripts/coverage.py` after production or test changes. Inspect the per-file counts and `verification/reports/coverage.json`. Keep reports local because they include machine paths.
 4. Record material changes to measured totals and outstanding gaps in [STATUS.md](../STATUS.md). Link the tests that support the claim.

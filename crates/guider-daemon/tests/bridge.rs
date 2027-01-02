@@ -1,48 +1,30 @@
+pub mod harness;
 #[allow(dead_code)]
 #[path = "../../guider-alpaca/tests/support/mod.rs"]
 mod support;
+use harness::{Daemon, connect, line};
 use serde_json::{Value, json};
 use std::{
-    io::{BufRead, BufReader, Write},
-    net::TcpStream,
-    process::{Child, Command, Stdio},
+    io::{BufReader, Write},
+    net::{SocketAddr, TcpStream},
+    process::Command,
     time::Duration,
 };
 use support::Fake;
 
-struct Process(Child);
-impl Drop for Process {
-    fn drop(&mut self) {
-        if self.0.try_wait().unwrap().is_none() {
-            let _ = Command::new("kill")
-                .args(["-INT", &self.0.id().to_string()])
-                .status();
-        }
-        assert!(self.0.wait().unwrap().success());
-    }
-}
 struct Client(BufReader<TcpStream>, Vec<Value>);
 impl Client {
-    fn open(addr: &str) -> Self {
-        let socket = TcpStream::connect(addr).unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_secs(6)))
-            .unwrap();
-        let mut c = Self(BufReader::new(socket), vec![]);
+    fn open(addr: SocketAddr) -> Self {
+        let mut c = Self(connect(addr), vec![]);
         c.event("Version");
         c
-    }
-    fn read(&mut self) -> Value {
-        let mut line = String::new();
-        self.0.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap()
     }
     fn event(&mut self, name: &str) -> Value {
         for _ in 0..30 {
             if let Some(i) = self.1.iter().position(|v| v["Event"] == name) {
                 return self.1.remove(i);
             }
-            let v = self.read();
+            let v = line(&mut self.0);
             self.1.push(v);
         }
         panic!("missing {name}");
@@ -54,13 +36,16 @@ impl Client {
             json!({"method":method,"params":params,"id":7})
         )
         .unwrap();
-        loop {
-            let v = self.read();
+        // Continuous telemetry must not hide a missing command response.
+        let deadline = std::time::Instant::now() + Duration::from_secs(6);
+        while std::time::Instant::now() < deadline {
+            let v = line(&mut self.0);
             if v["id"] == 7 {
                 return v;
             }
             self.1.push(v);
         }
+        panic!("missing response to {method}");
     }
     fn ok(&mut self, method: &str, params: Value) {
         assert_eq!(
@@ -71,25 +56,14 @@ impl Client {
     }
 }
 fn command(cam: &Fake, mount: &Fake) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_guider-daemon"));
-    cmd.args(["--bridge-simulator", "--port", "0"])
-        .env("BRIDGE_CAMERA", cam.addr.port().to_string())
-        .env("BRIDGE_TELESCOPE", mount.addr.port().to_string())
-        .stdout(Stdio::piped());
+    let mut cmd = harness::command(&["--bridge-simulator"]);
+    cmd.env("BRIDGE_CAMERA", cam.addr.port().to_string())
+        .env("BRIDGE_TELESCOPE", mount.addr.port().to_string());
     cmd
 }
-fn launch(cam: &Fake, mount: &Fake) -> (Process, String, Client) {
-    let mut process = Process(command(cam, mount).spawn().unwrap());
-    let mut line = String::new();
-    BufReader::new(process.0.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let addr = line
-        .trim()
-        .strip_prefix("Listening on ")
-        .unwrap()
-        .to_owned();
-    let mut client = Client::open(&addr);
+fn launch(cam: &Fake, mount: &Fake) -> (Daemon, SocketAddr, Client) {
+    let (process, addr) = Daemon::launch(command(cam, mount));
+    let mut client = Client::open(addr);
     assert_eq!(client.event("AppState")["State"], "Stopped");
     (process, addr, client)
 }
@@ -100,7 +74,7 @@ fn guide() -> Value {
 fn first_frame_failure_and_early_stop() {
     let cam = Fake::at("camera", 33, 33, 0);
     let mount = Fake::at("telescope", 1, 1, 0);
-    let (_process, _, mut c) = launch(&cam, &mount);
+    let (process, _, mut c) = launch(&cam, &mount);
     assert!(c.call("guide", guide())["error"].is_object());
     assert_eq!(
         c.call("guide", json!({"recalibrate":true}))["error"]["code"],
@@ -117,20 +91,15 @@ fn first_frame_failure_and_early_stop() {
     c.ok("guide", guide());
     c.ok("stop_capture", json!([]));
     assert_eq!(c.event("SettleDone")["Status"], 1);
+    process.shutdown();
 }
 #[test]
 fn wrong_server() {
     let cam = Fake::at("camera", 33, 33, 0);
     let mount = Fake::new("telescope", 1, 1);
-    assert!(!command(&cam, &mount).status().unwrap().success());
-    assert!(!command(&cam, &cam).status().unwrap().success());
-    assert!(
-        !command(&cam, &mount)
-            .env_remove("BRIDGE_CAMERA")
-            .status()
-            .unwrap()
-            .success()
-    );
+    harness::fails(&mut command(&cam, &mount));
+    harness::fails(&mut command(&cam, &cam));
+    harness::fails(command(&cam, &mount).env_remove("BRIDGE_CAMERA"));
     assert!(cam.lock().calls.is_empty());
 }
 #[test]
@@ -138,7 +107,7 @@ fn bridge_session() {
     let cam = Fake::at("camera", 33, 33, 0);
     cam.lock().scene[16][16] = 2500;
     let mount = Fake::at("telescope", 1, 1, 0);
-    let (mut process, addr, mut c) = launch(&cam, &mount);
+    let (process, addr, mut c) = launch(&cam, &mount);
     c.ok("set_connected", json!([true]));
     let dither = json!([1, true, guide()["settle"]]);
     assert!(c.call("dither", dither.clone())["error"].is_object());
@@ -150,7 +119,7 @@ fn bridge_session() {
     c.ok("dither", dither);
     assert_eq!(c.event("GuidingDithered")["dx"], -1.);
     drop(c);
-    let mut c = Client::open(&addr);
+    let mut c = Client::open(addr);
     assert_eq!(c.event("LockPositionSet")["X"], 15.);
     assert_eq!(c.event("CalibrationComplete")["Mount"], "Bridge Simulator");
     assert_eq!(c.event("AppState")["State"], "Guiding");
@@ -165,25 +134,18 @@ fn bridge_session() {
     assert_eq!(cam.lock().props["connected"], false);
     assert_eq!(mount.lock().props["connected"], false);
     drop(c);
-    assert!(
-        Command::new("kill")
-            .args(["-INT", &process.0.id().to_string()])
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(process.0.wait().unwrap().success());
+    process.shutdown();
 }
-
 #[test]
 fn reject_wrong_geometry() {
     let cam = Fake::at("camera", 8, 6, 0);
     let mount = Fake::at("telescope", 1, 1, 0);
-    let (_process, _, mut c) = launch(&cam, &mount);
+    let (process, _, mut c) = launch(&cam, &mount);
     assert!(c.call("set_connected", json!([true]))["error"].is_object());
     assert_eq!(c.call("get_connected", json!([]))["result"], false);
     assert_eq!(cam.lock().props["connected"], false);
     assert_eq!(mount.lock().props["connected"], false);
+    process.shutdown();
 }
 
 #[test]
@@ -191,7 +153,7 @@ fn stop_during_dither() {
     let cam = Fake::at("camera", 33, 33, 0);
     cam.lock().scene[16][16] = 2500;
     let mount = Fake::at("telescope", 1, 1, 0);
-    let (_process, _, mut c) = launch(&cam, &mount);
+    let (process, _, mut c) = launch(&cam, &mount);
     c.ok("set_connected", json!([true]));
     let settle = json!({"pixels":1.5,"time":1,"timeout":10});
     c.ok("guide", json!({"settle":settle}));
@@ -221,6 +183,7 @@ fn stop_during_dither() {
             .any(|e| e["Event"] == "GuideStep" && e.get("RADuration").is_some())
     );
     assert_eq!(c.call("get_settling", json!([]))["result"], false);
+    process.shutdown();
 }
 
 #[test]
@@ -235,9 +198,67 @@ fn shutdown_with_listener_during_exposure() {
         assert!(std::time::Instant::now() < limit);
         std::thread::sleep(Duration::from_millis(5));
     }
-    drop(process);
+    process.shutdown();
     assert_eq!(cam.lock().props["connected"], false);
     assert_eq!(mount.lock().props["connected"], false);
     assert!(cam.lock().calls.contains(&"PUT abortexposure".into()));
     assert!(!mount.lock().calls.contains(&"PUT pulseguide".into()));
+}
+
+#[test]
+fn recovery_requires_the_original_simulator_geometry() {
+    for reply in [
+        json!({"Value":32}),
+        json!({"ErrorNumber":1280}),
+        json!({"Value":33}),
+    ] {
+        let cam = Fake::at("camera", 33, 33, 0);
+        let mount = Fake::at("telescope", 1, 1, 0);
+        let (process, _, mut c) = launch(&cam, &mount);
+        c.ok("set_connected", json!([true]));
+        cam.lock()
+            .inject("GET camerastate", json!({"ErrorNumber":1031}));
+        let valid = reply["Value"] == 33;
+        cam.lock().inject("GET cameraxsize", reply);
+        c.ok("guide", guide());
+        assert_eq!(c.event("SettleDone")["Status"], 1);
+        assert!(cam.lock().faults.is_empty());
+        assert_eq!(c.call("get_connected", json!([]))["result"], valid);
+        assert_eq!(cam.lock().props["connected"], valid);
+        assert_eq!(mount.lock().props["connected"], valid);
+        if !valid {
+            assert!(c.call("guide", guide())["error"].is_object());
+            assert!(!cam.lock().calls.contains(&"PUT startexposure".into()));
+            c.ok("set_connected", json!([true]));
+        }
+        process.shutdown();
+    }
+}
+
+#[test]
+fn failed_abort_after_acquisition_stops_both_devices() {
+    let cam = Fake::at("camera", 33, 33, 0);
+    cam.lock().scene[16][16] = 2500;
+    let mount = Fake::at("telescope", 1, 1, 0);
+    let (process, _, mut c) = launch(&cam, &mount);
+    c.ok("set_connected", json!([true]));
+    c.ok("guide", guide());
+    c.event("StartGuiding");
+    {
+        let mut camera = cam.lock();
+        camera.inject("PUT startexposure", json!({"ErrorNumber":1280}));
+        camera.inject("PUT abortexposure", json!({"ErrorNumber":1024}));
+    }
+    c.event("GuidingStopped");
+    assert_eq!(c.call("get_connected", json!([]))["result"], false);
+    assert!(c.call("guide", guide())["error"].is_object());
+    assert_eq!(cam.lock().props["connected"], false);
+    assert_eq!(mount.lock().props["connected"], false);
+    let calls = cam.lock().calls.clone();
+    let abort = calls
+        .iter()
+        .position(|op| op == "PUT abortexposure")
+        .unwrap();
+    assert!(!calls[abort..].iter().any(|op| op == "PUT startexposure"));
+    process.shutdown();
 }

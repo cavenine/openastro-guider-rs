@@ -6,7 +6,7 @@ fn idle_contract() {
     let cases: Vec<[Value; 2]> =
         serde_json::from_str(include_str!("../../../verification/fixtures/rpc/idle.json")).unwrap();
     for (i, [request, expected]) in cases.into_iter().enumerate() {
-        let reply = Snapshot::default().respond(request.to_string().as_bytes());
+        let reply = Target::ReadOnly.dispatch(&Snapshot::default(), request.to_string().as_bytes());
         assert_eq!(
             reply.as_ref(),
             Some(&expected),
@@ -29,21 +29,31 @@ fn version_and_framing() {
         json!({"Event":"AppState","Timestamp":12.345,"Host":"local","Inst":1,"State":"Stopped"})
     );
     assert_eq!(
-        view.respond(br#"{"method":"get_version","id":"x"}"#)
+        Target::ReadOnly
+            .dispatch(&view, br#"{"method":"get_version","id":"x"}"#)
             .unwrap(),
         json!({"id":"x","jsonrpc":"2.0","result":{"version":"0.0.0-rs","phd_version":"0.0.0","phd_subver":"rs","msg_version":1,"fork":"openastro-guider","overlap_support":true}})
     );
     for invalid in [b"[".as_slice(), b"1", b""] {
-        assert_eq!(view.respond(invalid).unwrap()["error"]["code"], -32700);
+        assert_eq!(
+            Target::ReadOnly.dispatch(&view, invalid).unwrap()["error"]["code"],
+            -32700
+        );
     }
-    assert!(view.respond(br#"[{"method":"get_version"}]"#).is_none());
+    assert!(
+        Target::ReadOnly
+            .dispatch(&view, br#"[{"method":"get_version"}]"#)
+            .is_none()
+    );
     assert_eq!(
-        view.respond(format!("[{}]", vec!["1"; 101].join(",")).as_bytes())
+        Target::ReadOnly
+            .dispatch(&view, format!("[{}]", vec!["1"; 101].join(",")).as_bytes())
             .unwrap()["error"]["code"],
         -32600
     );
     assert_eq!(
-        view.respond(format!("[{}]", vec!["1"; 100].join(",")).as_bytes())
+        Target::ReadOnly
+            .dispatch(&view, format!("[{}]", vec!["1"; 100].join(",")).as_bytes())
             .unwrap()
             .as_array()
             .unwrap()
@@ -53,7 +63,7 @@ fn version_and_framing() {
 }
 #[test]
 fn loss_and_recovery() {
-    use guider_session::{Output::*, Plan, Vec2};
+    use guider_session::{Event::*, Plan, Vec2};
     let mut view = Snapshot::default();
     let mut session = guider_session::Session::new(guider_session::Config::reference());
     session.step(0, guider_session::Input::Guide);
@@ -82,12 +92,14 @@ fn loss_and_recovery() {
     );
     assert_eq!(events.last().unwrap()["Event"], "SettleBegin");
     assert_eq!(
-        view.respond(br#"{"method":"get_lock_position","id":1}"#)
+        Target::ReadOnly
+            .dispatch(&view, br#"{"method":"get_lock_position","id":1}"#)
             .unwrap()["result"],
         json!([16., 16.])
     );
     assert_eq!(
-        view.respond(br#"{"method":"get_settling","id":1}"#)
+        Target::ReadOnly
+            .dispatch(&view, br#"{"method":"get_settling","id":1}"#)
             .unwrap()["result"],
         true
     );
@@ -136,7 +148,7 @@ fn loss_and_recovery() {
 
 #[test]
 fn log_status_and_write_failures() {
-    use guider_session::{Output::*, Plan, Star, StarStatus::*, Vec2};
+    use guider_session::{Event::*, Plan, Star, StarStatus::*, Vec2};
     let mut sample = ReplaySample {
         frame: 5,
         elapsed_ms: 6000,

@@ -1,107 +1,84 @@
-use serde_json::Value;
-use std::{
-    io::{BufRead, BufReader, Write},
-    net::TcpStream,
-    process::{Command, Stdio},
-    time::Duration,
-};
+pub mod harness;
+use harness::{Daemon, command, connect, event, line};
+use serde_json::{Value, json};
+use std::io::{BufRead, Write};
 const FRAMES: &str = include_str!("../../../verification/fixtures/session/frames.txt");
 
-fn read(stream: &mut impl BufRead) -> String {
-    let mut s = String::new();
-    assert!(stream.read_line(&mut s).unwrap() > 0);
-    s
-}
-fn connect(addr: &str) -> BufReader<TcpStream> {
-    let stream = TcpStream::connect(addr).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .unwrap();
-    BufReader::new(stream)
-}
-fn event(stream: &mut impl BufRead, name: &str) -> Value {
-    let v: Value = serde_json::from_str(&read(stream)).unwrap();
-    assert_eq!(v["Event"], name);
-    v
-}
-fn replay(client: bool) -> Vec<String> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
-        .args(["--replay", "--port", "0"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
-    let ready = read(&mut out);
-    let addr = ready.trim().strip_prefix("Listening on ").unwrap();
-    let _slow = client.then(|| connect(addr));
-    let mut reader = client.then(|| connect(addr));
-    if let Some(s) = reader.as_mut() {
-        event(s, "Version");
-        event(s, "AppState");
-    }
-    let mut decisions = vec![];
-    for (i, row) in FRAMES.lines().enumerate() {
-        writeln!(child.stdin.as_mut().unwrap(), "{row}").unwrap();
-        decisions.push(read(&mut out));
-        if let Some(s) = reader.as_mut() {
-            match i {
-                0 => {
-                    event(s, "StartGuiding");
-                    assert_eq!(event(s, "AppState")["State"], "Guiding");
-                    s.get_mut().write_all(b"{\"method\":").unwrap();
-                    reader = None;
-                }
-                2 => {
-                    assert_eq!(event(s, "SettleDone")["Status"], 0);
-                    let step = event(s, "GuideStep");
-                    assert_eq!(step["RADirection"], "East");
-                    assert_eq!(step["RADuration"], 200);
-                }
-                3 | 4 => {
-                    let step = event(s, "GuideStep");
-                    assert_eq!(step["RALimited"], true);
-                    assert_eq!(step["DecLimited"], true);
-                    assert_eq!(step["StarMass"], 2500.);
-                }
-                5 => {
-                    event(s, "StarLost");
-                    assert_eq!(event(s, "AppState")["State"], "LostLock");
-                }
-                _ => unreachable!(),
-            }
-        } else if client && i == 1 {
-            let mut s = connect(addr);
-            event(&mut s, "Version");
-            assert_eq!(event(&mut s, "LockPositionSet")["X"], 16.0);
-            assert_eq!(event(&mut s, "StarSelected")["Y"], 16.6);
-            event(&mut s, "CalibrationComplete");
-            event(&mut s, "StartGuiding");
-            assert_eq!(event(&mut s, "AppState")["State"], "Guiding");
-            s.get_mut()
-                .write_all(b"{\"method\":\"get_app_state\",\"id\":1}\n")
-                .unwrap();
-            assert_eq!(
-                serde_json::from_str::<Value>(&read(&mut s)).unwrap()["result"],
-                "Guiding"
-            );
-            reader = Some(s);
-        }
-    }
-    drop(child.stdin.take());
-    assert!(child.wait().unwrap().success());
-    decisions
+fn expected_decisions() -> [Value; 6] {
+    // SESSION-001 signed RA and Dec milliseconds, after limiting.
+    [
+        (1000, [0, 0], false),
+        (2000, [100, 120], false),
+        (4000, [-200, -120], false),
+        (6000, [300, -250], false),
+        (8000, [-300, 250], false),
+        (9000, [0, 0], true),
+    ]
+    .map(|(t, pulse, lost)| json!({"elapsed_ms":t,"pulse_ms":pulse,"star_lost":lost}))
 }
 
 #[test]
-fn clients_cannot_change_scheduling() {
-    let baseline = replay(false);
-    assert_eq!(baseline.len(), 6);
-    assert!(baseline[1].contains("Pulse(3, West, 100)"));
-    assert!(baseline[1].contains("Pulse(4, South, 120)"));
-    assert!(baseline[5].contains("StarLost"));
-    assert_eq!(replay(true), baseline);
+fn unobserved_replay_follows_the_reference_schedule() {
+    let (mut daemon, _) = Daemon::launch(command(&["--replay"]));
+    let decisions = expected_decisions();
+    assert_eq!(FRAMES.lines().count(), decisions.len());
+    daemon.send(FRAMES.trim_end());
+    for expected in decisions {
+        assert_eq!(daemon.decision(), expected);
+    }
+    assert!(daemon.finish());
 }
+
+#[test]
+fn listener_reconnect_does_not_change_scheduling() {
+    let (mut daemon, addr) = Daemon::launch(command(&["--replay"]));
+    let _slow = connect(addr);
+    let mut reader = connect(addr);
+    event(&mut reader, "Version");
+    event(&mut reader, "AppState");
+
+    let mut frames = FRAMES.lines().zip(expected_decisions());
+    let mut advance = || {
+        let (row, expected) = frames.next().unwrap();
+        daemon.send(row);
+        assert_eq!(daemon.decision(), expected);
+    };
+    advance();
+    event(&mut reader, "StartGuiding");
+    assert_eq!(event(&mut reader, "AppState")["State"], "Guiding");
+    reader.get_mut().write_all(b"{\"method\":").unwrap();
+    drop(reader);
+
+    advance();
+    let mut reader = connect(addr);
+    event(&mut reader, "Version");
+    assert_eq!(event(&mut reader, "LockPositionSet")["X"], 16.0);
+    assert_eq!(event(&mut reader, "StarSelected")["Y"], 16.6);
+    event(&mut reader, "CalibrationComplete");
+    event(&mut reader, "StartGuiding");
+    assert_eq!(event(&mut reader, "AppState")["State"], "Guiding");
+    reader
+        .get_mut()
+        .write_all(b"{\"method\":\"get_app_state\",\"id\":1}\n")
+        .unwrap();
+    assert_eq!(line(&mut reader)["result"], "Guiding");
+    for _ in 0..4 {
+        advance();
+    }
+    // The new listener must receive each subsequent event exactly once.
+    for name in [
+        "SettleDone",
+        "GuideStep",
+        "GuideStep",
+        "GuideStep",
+        "StarLost",
+        "AppState",
+    ] {
+        event(&mut reader, name);
+    }
+    assert!(daemon.finish());
+}
+
 #[test]
 fn malformed_frames_fail() {
     let first = FRAMES.lines().next().unwrap();
@@ -118,40 +95,47 @@ fn malformed_frames_fail() {
             blank.replacen("9000", "14000", 1)
         ),
     ] {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
-            .args(["--replay", "--port", "0"])
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        writeln!(child.stdin.take().unwrap(), "{input}").unwrap();
-        assert!(!child.wait().unwrap().success());
+        let (mut daemon, _) = Daemon::launch(command(&["--replay"]));
+        daemon.send(input);
+        assert!(!daemon.finish());
     }
+}
+
+fn replay_events() -> Vec<Value> {
+    let (mut daemon, addr) = Daemon::launch(command(&["--replay"]));
+    let mut peer = connect(addr);
+    event(&mut peer, "Version");
+    event(&mut peer, "AppState");
+    daemon.send(FRAMES.trim_end());
+    assert!(daemon.finish());
+    peer.lines()
+        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
+        .collect()
+}
+
+#[test]
+fn settled_corrections_retain_signs_and_limits() {
+    let events = replay_events();
+    let settled = events
+        .iter()
+        .position(|e| e["Event"] == "SettleDone")
+        .unwrap();
+    assert_eq!(events[settled]["Status"], 0);
+    let steps = &events[settled + 1..settled + 4];
+    assert!(steps.iter().all(|step| step["Event"] == "GuideStep"));
+    assert_eq!(steps[0]["RADirection"], "East");
+    assert_eq!(steps[0]["RADuration"], 200);
+    for step in &steps[1..] {
+        assert_eq!(step["RALimited"], true);
+        assert_eq!(step["DecLimited"], true);
+        assert_eq!(step["StarMass"], 2500.);
+    }
+    assert_eq!(events[settled + 4]["Event"], "StarLost");
 }
 
 #[test]
 fn eof_drains_final_frame() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
-        .args(["--replay", "--port", "0"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut out = BufReader::new(child.stdout.take().unwrap());
-    let ready = read(&mut out);
-    let mut peer = connect(ready.trim().strip_prefix("Listening on ").unwrap());
-    event(&mut peer, "Version");
-    event(&mut peer, "AppState");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(FRAMES.as_bytes())
-        .unwrap();
-    assert!(child.wait().unwrap().success());
-    let events = peer
-        .lines()
-        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
-        .collect::<Vec<_>>();
+    let events = replay_events();
     assert_eq!(
         events.iter().filter(|e| e["Event"] == "GuideStep").count(),
         4
@@ -174,20 +158,16 @@ fn guide_log_retains_signs_and_excludes_drops() {
             .unwrap()
             .as_nanos()
     ));
-    let run = || {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_guider-daemon"))
-            .args(["--replay", "--port", "0", "--guide-log"])
-            .arg(&path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let _ = child.stdin.take().unwrap().write_all(FRAMES.as_bytes());
-        child.wait().unwrap().success()
+    let with_log = || {
+        let mut cmd = command(&["--replay"]);
+        cmd.arg("--guide-log").arg(&path);
+        cmd
     };
-    assert!(run());
+    let (mut daemon, _) = Daemon::launch(with_log());
+    daemon.send(FRAMES.trim_end());
+    assert!(daemon.finish());
     let log = std::fs::read_to_string(&path).unwrap();
-    assert!(!run());
+    harness::fails(&mut with_log());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), log);
     std::fs::remove_file(&path).unwrap();
     let rows: Vec<_> = log

@@ -1,30 +1,16 @@
 use guider_recording::*;
-use guider_session::{Direction::*, Input::*, Output::*, *};
+use guider_session::{Direction::*, Event::*, Input::*, Request::*, *};
 
-fn render(e: &Output) -> String {
+fn render(e: &Event) -> String {
     match *e {
-        Capture(n, 400) => format!("c{n}"),
-        Cancel(n) => format!("cancel{n}"),
         GuidingStarted => "start".into(),
         SettleBegin => "begin".into(),
         Settling(locked, ms) => format!("{}:{ms}", if locked { "tracking" } else { "dropped" }),
         SettleDone(true, n, lost) => format!("settled:{n}:{lost}"),
-        Pulse(n, dir, ms) => {
-            let label = match dir {
-                West => "W",
-                East => "E",
-                South => "S",
-                North => "N",
-            };
-            format!("{label}{ms}@{n}")
-        }
-        Correction(
-            _,
-            Plan {
-                requested: (a, b),
-                limited: (x, y),
-            },
-        ) => format!("plan:{a}:{b}:{x}:{y}"),
+        Planned(Plan {
+            requested: (a, b),
+            limited: (x, y),
+        }) => format!("plan:{a}:{b}:{x}:{y}"),
         StepDone(Reply::Observed) => "done".into(),
         StarLost => "lost".into(),
         Recovered => "recovered".into(),
@@ -77,16 +63,43 @@ fn recording() -> Recording {
             v if v.starts_with("drop") => FailedCapture(v[4..].parse().unwrap(), Fault::Transient),
             v => Image(id, frames[v[1..].parse::<usize>().unwrap() - 1].clone()),
         };
-        let outputs = capture.step(t, input);
-        let actual = outputs.iter().map(render).collect::<Vec<_>>().join(" ");
+        let step = capture.step(t, input);
+        let mut tokens = vec![];
+        if let Some(n) = step.cancel {
+            tokens.push(format!("cancel{n}"));
+        }
+        // The historical timeline records plans and pulse replies. Delivery
+        // telemetry has a separate oracle in the interruption tests.
+        tokens.extend(
+            step.events
+                .iter()
+                .filter(|e| !matches!(e, Correction(..)))
+                .map(render),
+        );
+        if let Some(request) = step.request {
+            tokens.push(match request {
+                Capture(n, ms, _) => {
+                    assert_eq!(ms, 400);
+                    id = n;
+                    format!("c{n}")
+                }
+                Pulse(n, dir, ms) => {
+                    let label = match dir {
+                        West => "W",
+                        East => "E",
+                        South => "S",
+                        North => "N",
+                    };
+                    format!("{label}{ms}@{n}")
+                }
+            });
+        }
+        let actual = tokens.join(" ");
         let expected = words.next().unwrap();
         assert_eq!(
             actual, expected,
             "SESSION-003 at {t} expected {expected} got {actual}"
         );
-        if let Some(Capture(n, _)) = outputs.last() {
-            id = *n;
-        }
     }
     capture.finish()
 }
@@ -101,16 +114,25 @@ fn recorded_timeline() {
 #[test]
 fn first_difference_reports_missing_added_or_changed_outputs() {
     let mut tape = recording();
-    let row = tape.entries[2].outputs.clone();
+    let row = tape.entries[2].step.clone();
     for (i, expected) in [
         (0, vec![]),
-        (1, vec![row[0].clone(), Rejected]),
-        (3, [row.clone(), vec![Rejected]].concat()),
+        (1, vec![row.events[0].clone(), Rejected]),
+        (2, [row.events.clone(), vec![Rejected]].concat()),
     ] {
-        tape.entries[2].outputs = expected;
+        tape.entries[2].step.events = expected;
         let bad = tape.verify().unwrap_err();
-        assert_eq!((bad.input_index, bad.output_index, bad.ms), (2, i, 2000));
-        assert_eq!(bad.actual, row.get(i).cloned());
-        assert_eq!(bad.expected, tape.entries[2].outputs.get(i).cloned());
+        assert_eq!(
+            (bad.input_index, bad.event_index, bad.ms),
+            (2, Some(i), 2000)
+        );
+        assert_eq!(bad.actual, row);
+        assert_eq!(bad.expected, tape.entries[2].step);
     }
+    tape.entries[2].step = row;
+    tape.entries[2].step.request = None;
+    assert_eq!(tape.verify().unwrap_err().event_index, None);
+    let mut tape = recording();
+    tape.entries[0].step.cancel = Some(1);
+    assert_eq!(tape.verify().unwrap_err().input_index, 0);
 }

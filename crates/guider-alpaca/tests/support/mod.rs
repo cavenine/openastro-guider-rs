@@ -34,17 +34,8 @@ impl State {
     pub fn inject(&mut self, key: &'static str, value: Value) {
         self.faults.push((key, value))
     }
-    fn handle(&mut self, key: &str, params: Vec<(&str, &str)>) -> Value {
+    fn handle(&mut self, key: &str, id: u32, fields: HashMap<&str, &str>) -> Value {
         self.calls.push(key.into());
-        let id: u32 = params
-            .iter()
-            .find(|p| p.0 == "ClientTransactionID")
-            .unwrap()
-            .1
-            .parse()
-            .unwrap();
-        assert_ne!(id, 0);
-        assert!(params.contains(&("ClientID", "17")));
         let mut reply = json!({"ErrorNumber":0,"ErrorMessage":"","ClientTransactionID":id,"ServerTransactionID":self.calls.len()});
         if self.faults.first().is_some_and(|p| p.0 == key) {
             let change = self.faults.remove(0).1;
@@ -71,29 +62,21 @@ impl State {
                 self.props[op].clone()
             };
         } else {
-            let fields: HashMap<_, _> = params
-                .into_iter()
-                .filter(|p| !p.0.starts_with("Client"))
-                .collect();
             match op {
                 "startexposure" => {
                     self.pending = Some(self.scene.clone());
                     self.props.insert("camerastate".into(), json!(2));
-                    assert_eq!(fields["Light"], "true");
-                    assert_eq!(fields["Duration"], "1.000");
                 }
                 "abortexposure" => {
                     self.pending = None;
                     self.props.insert("camerastate".into(), json!(0));
-                    assert!(fields.is_empty())
                 }
                 "pulseguide" => self.calls.push(format!(
                     "pulse {} {}",
                     fields["Direction"], fields["Duration"]
                 )),
                 _ => {
-                    let (name, val) = fields.iter().next().unwrap();
-                    assert_eq!(name.to_lowercase(), op);
+                    let (_, val) = fields.iter().next().unwrap();
                     self.props
                         .insert(op.into(), serde_json::from_str(val).unwrap());
                 }
@@ -154,12 +137,33 @@ impl Fake {
                     (url, body.as_str())
                 };
                 let key = format!("{} {op}", req.method());
-                let mut val = data.lock().unwrap().handle(
-                    &key,
-                    form.split('&')
-                        .map(|p| p.split_once('=').unwrap())
-                        .collect(),
-                );
+                // Check wire invariants outside the mutex. A failed expectation
+                // must not poison state or trigger another panic during Drop.
+                let mut fields: HashMap<_, _> = form
+                    .split('&')
+                    .map(|p| p.split_once('=').unwrap())
+                    .collect();
+                let id: u32 = fields
+                    .remove("ClientTransactionID")
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                assert_ne!(id, 0);
+                assert_eq!(fields.remove("ClientID"), Some("17"));
+                if req.method().as_str() == "PUT" {
+                    match op {
+                        "startexposure" => {
+                            assert_eq!(fields["Light"], "true");
+                            assert_eq!(fields["Duration"], "1.000");
+                        }
+                        "abortexposure" => assert!(fields.is_empty()),
+                        "pulseguide" => assert!(
+                            fields.contains_key("Direction") && fields.contains_key("Duration")
+                        ),
+                        _ => assert_eq!(fields.keys().next().unwrap().to_lowercase(), op),
+                    }
+                }
+                let mut val = data.lock().unwrap().handle(&key, id, fields);
                 let status = val["status"].as_u64().unwrap_or(200);
                 let raw = val["raw"]
                     .as_str()
@@ -180,6 +184,11 @@ impl Fake {
 impl Drop for Fake {
     fn drop(&mut self) {
         self.server.unblock();
-        self.worker.take().unwrap().join().unwrap()
+        if let Some(worker) = self.worker.take()
+            && let Err(panic) = worker.join()
+            && !thread::panicking()
+        {
+            std::panic::resume_unwind(panic);
+        }
     }
 }
