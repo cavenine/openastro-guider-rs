@@ -6,7 +6,7 @@ See [project status](../STATUS.md) for release readiness and [queue rules](../do
 
 | ID | Status | Task and completion evidence |
 |---|---|---|
-| Architecture hardening | Blocked · owner clearance · 2027-01-01 | [Third review](architecture-hardening-review.md) addressed. The owner authorized one local commit of the [verified third-pass changes](architecture-hardening.md#third-pass-local-results). No unclaimed task is ready. **Do not stage or commit further changes, push, open a PR or resume production integration.** This overrides the normal commit and milestone policy. Only an explicit owner instruction lifts the specified restriction. Record it here before resuming that action. |
+| Architecture hardening · owner decisions | Blocked · owner clearance · 2027-01-01 | The [maintainability review](architecture-hardening.md#final-review) is closed. The owner authorized committing the final review follow-up and pushing the accumulated commits to `main`. No unclaimed task is ready. **Do not stage, commit or push additional changes, open a PR or resume production integration without explicit authorization.** This overrides the normal commit and milestone policy. Only an explicit owner instruction lifts the specified restriction. Record it here before resuming that action. |
 | Phase 10 · SHADOW-008 | Blocked · awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
 | Phase 11 · TRIAL-003 | Blocked · awaiting field comparison and operator authorization | Follow the [trial checklist](supervised-imaging.md#operator-checklist-for-a-future-trial) after the client and equipment path is verified. |
 | Alpha · ALPHA-002 | Blocked · owner clearance | Verify saved captures against the fork and ARA. Check frame identity across consecutive sessions, error responses and image bytes using an isolated temporary directory. |
@@ -19,6 +19,7 @@ See [project status](../STATUS.md) for release readiness and [queue rules](../do
 
 | ID | Status | Task and completion evidence |
 |---|---|---|
+| Architecture hardening | Reviewed · 2027-01-01 | [Final review](architecture-hardening-review.md#verdict) approved maintainability at `3977afa`. [Local results](architecture-hardening.md#third-pass-local-results) and [follow-up decisions](architecture-hardening.md#final-review). |
 | HYS-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Preserve approved](fixtures/hysteresis/review.md). All ten corrections agree exactly. Compare the future Rust trace to the table. |
 | GA-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Correct approved for the synthetic pilot](fixtures/assistant-gap/review.md). Check both amplitudes and exact windows. General gap policy remains open. |
 | Audit review | Reviewed · Codex phase0_review · 2026-12-31 | [Triage accepted](audit-review.md). All 46 IDs mapped once. Pin each experiment before promotion and keep unresolved investigations open. |

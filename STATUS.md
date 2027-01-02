@@ -1,12 +1,12 @@
 # OpenAstro Guider RS · Project status
 
-**Updated January 1, 2027 · Architecture hardening · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
+**Updated January 1, 2027 · Maintainability review complete · Phase 11 preparation · Phase 10 field evidence pending · Alpha pending**
 
 **Can I replace the C++ guider yet?** No. Keep using `openastro-guider` for imaging. ARA now drives a [simulated guiding session](verification/fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) through Rust and AlpacaBridge. The trial uses a fixed star and calibration. [ARA’s full tuning wizard](verification/ara-wizard-review.md) still needs measured calibration and assistant support. No physical equipment has been tested.
 
-**Next up** — Review the [third-pass changes and test evidence](verification/architecture-hardening.md#third-pass-follow-up). The [open queue](verification/README.md#open-work) lists current owner instructions and remaining dependencies.
+**Next up** — The owner authorized publishing the reviewed changes. Resuming production integration still requires [owner clearance](verification/README.md#open-work).
 
-**Field evidence** — Use the [field checklist](verification/field-night.md) with C++ during normal imaging. Verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
+**Field evidence** — Use the [field checklist](verification/field-night.md) with C++ during normal imaging. After integration clearance, verify saved captures and profile changes in the simulator, then load migrated settings and calibration assets. In parallel, arrange an authorized [synchronized field capture](verification/shadow-source-review.md#evidence-that-would-change-the-verdict) with C++ in sole control. Ordinary GuideStep logs omit essential inputs. Keep the short simulator probe off working rigs.
 
 **Fork coverage** — [128 issues mapped by phase](verification/fork-review.md). Defect-map noise thresholds, assistant recommendations and parts of Predictive PEC remain open.
 
@@ -36,7 +36,7 @@
 ## Major milestones
 
 - [x] **Architecture hardening** · [Implementation, verification and independent agent review](verification/architecture-hardening.md) completed locally.
-- [x] **Third review** · [Follow-up and local verification](verification/architecture-hardening.md#third-pass-local-results) completed.
+- [x] **Final review** · [Maintainability approved](verification/architecture-hardening-review.md#verdict) at `3977afa` after [third-pass verification](verification/architecture-hardening.md#third-pass-local-results).
 - [x] **Baseline** · [Phase 0](#phase-0-scientific-baseline) — Both pilot expectations independently reviewed.
 - [x] **Automated verification** · [Phase 1](#phase-1-automated-comparisons) — Every change can be checked for regressions.
 - [x] **Guide algorithms** · [Phase 2](#phase-2-guide-algorithms) — [Seven controllers passed local review](verification/phase2-review.md).
@@ -295,6 +295,7 @@ Track experiments by ID in the [work queue](verification/README.md#future-invest
 
 | Date | Decision | Evidence |
 |---|---|---|
+| 2027-01-01 | Closed the maintainability review of `3977afa`. Field evidence and release readiness remain unchanged. | [Final review and follow-up](verification/architecture-hardening.md#final-review) |
 | 2027-01-01 | Third review of `356356c` found no production blockers. A daemon panic now fails a rejection test. Consult the queue for current owner instructions. | [Review follow-up](verification/architecture-hardening.md#third-pass-follow-up) · [Open work](verification/README.md#open-work) |
 | 2027-01-01 | Addressed the external review. The session reports delivered corrections. Tests cover cancellation, failed camera aborts and queued requests during shutdown. The previous permission applied to `356356c` only. | [Architecture hardening](verification/architecture-hardening.md) |
 | 2027-01-01 | [Real image comparisons](verification/fixtures/desi/README.md) and [offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed. Keep Phase 10 open for synchronized field evidence. |

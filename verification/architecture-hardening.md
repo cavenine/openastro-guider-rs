@@ -1,6 +1,6 @@
 # Architecture hardening
 
-January 1, 2027 · Owner-requested external review before committing. Base revision `f0954ce`. See [open work](README.md#open-work) for current owner instructions.
+January 1, 2027 · Owner-requested external review. Base revision `f0954ce`. See [open work](README.md#open-work) for current owner instructions.
 
 ## Scope and acceptance
 
@@ -47,7 +47,7 @@ The clean-context reviewer found two inherited issues in the bridge. An observed
 | Shutdown while an operation is pending | [Shutdown tests](../crates/guider-daemon/src/bridge.rs) exercise both an outstanding capture and an already completed RA job. Check for closure before consuming the reply so a simultaneous shutdown cannot schedule Dec. The loopback process test also verifies abort and device cleanup. |
 | Automatic reconnect with changed or unreadable dimensions | [Bridge tests](../crates/guider-daemon/tests/bridge.rs) reproduced an incorrect connected response. The camera checks sensor size on every connection. The bridge disconnects the pair on failure and refuses guiding until an explicit successful connection. A valid reconnect retains the pair. |
 
-The second review and follow-up are preserved in `356356c`. The [third review](architecture-hardening-review.md) assesses maintainability at that revision. Neither establishes physical accuracy.
+The second review and follow-up are preserved in `356356c`.
 
 ## External review follow-up
 
@@ -71,7 +71,7 @@ The final independent assessment confirmed both shutdown orderings.
 
 ## Third-pass follow-up
 
-The [third-pass report](architecture-hardening-review.md) is a maintainability assessment of `356356c`. Its authorization paragraph describes that earlier point in time. The [open queue](README.md#open-work) governs current work.
+The third pass assessed maintainability at `356356c`. Retrieve that report with `git show 3977afa:verification/architecture-hardening-review.md`.
 
 ### Production and replay
 
@@ -100,3 +100,19 @@ The [third-pass report](architecture-hardening-review.md) is a maintainability a
 - `python3 scripts/check.py` passed before and after the changes. `python3 scripts/check.py --oracles` passed all 13 additional checks, including 1,452 DESI measurements. All 16 deliberate mismatches were detected and recovered.
 - On both the cached and freshly instrumented fork builds, the paired simulation matched 14 frames across an observer restart. Both comparisons caught a reversed request at frame 9 after eight matches.
 - Independent code review found no remaining blocker in the reviewed scope. No live hardware or remote CI was used. Mutation and fuzz campaigns were not repeated.
+
+## Final review
+
+On January 1, 2027 the [final review](architecture-hardening-review.md#verdict) approved the maintainability of production code, tests, tooling and agent instructions at `3977afa`. All third-pass findings are closed. The reviewer ran `python3 scripts/check.py` successfully. The review did not repeat the oracle, coverage, mutation or fuzz runs. It establishes neither guiding correctness nor field readiness.
+
+- **G1–G3** · After review, [AGENTS.md](../AGENTS.md) names the baseline command, defines pstack and directs contributors to the current owner instruction under a general heading.
+- **T1–T5 and X1–X4** · Revisit the [optional tooling and test suggestions](architecture-hardening-review.md#optional-follow-ups) only when working in the affected files.
+
+Local checks of the optional suggestions at `3977afa` found the following.
+
+- **T4** · The [trial](fixtures/shadow/daemon/trial.py) holds both ports while selecting the fake server port.
+- **T5** · All 18 Python fixture modules imported with an empty `PATH` and downloads disabled in the extended environment. Automatic discovery in the routine suite would need to account for the optional `astropy` dependency in [migration staging](fixtures/migration/stage.py).
+- **X2** · The [worker cancellation test](../crates/guider-alpaca/tests/device/worker.rs) also checks the mapped move reply and recovery state.
+- **X3** · In an isolated copy, a second mount pulse after the fake server panicked on a missing property took 5.38 seconds to return `Reply::Refused`.
+
+The owner authorized committing and pushing the review follow-up. See the [open queue](README.md#open-work) for the separate decision on production integration.

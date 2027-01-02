@@ -2,7 +2,7 @@
 
 This headless Rust guider is [public](https://github.com/cavenine/openastro-guider-rs).
 
-## Active owner instruction · Architecture hardening
+## Active owner instruction
 
 Read the [first open row](verification/README.md#open-work) before acting. Its owner instructions override the commit and push policy until the owner explicitly lifts each restriction.
 
@@ -10,7 +10,7 @@ Read the [first open row](verification/README.md#open-work) before acting. Its o
 
 1. Read the [instruction index](docs/agent-instructions.md) and the relevant topic files in full. Select by behavior even if your client ignores automatic rules. Read the [glossary](CONTEXT.md) when terms are unfamiliar.
 2. For an explicit request, follow its scope. For open-ended work, take the first ready item in the [work queue](verification/README.md) that you can verify independently. Check for existing work before editing. If a dependency is unavailable, record the blocker and pick an independent item. Never manufacture approval.
-3. Follow the [local checks](docs/coverage.md#run-locally) before editing and at handoff. Inspect failures before attributing them to your work.
+3. Run `python3 scripts/check.py` before editing and at handoff. See [local checks](docs/coverage.md#run-locally) for prerequisites and when to run coverage. Inspect failures before attributing them to your work.
 4. Finish one verifiable change. Update the queue with evidence and the next actionable step. Report changed paths, checks, actual outcomes, and open risks. Keep unrelated work intact.
 
 ## Default commit and push policy
@@ -40,7 +40,7 @@ At handoff, check [STATUS.md](STATUS.md) against the work queue and evidence. Up
 
 ## Method
 
-Use pstack when available. The method works without installing plugins. Frame one observable outcome (sharpen), establish a baseline, show a failing example, make the smallest change that passes (TDD), and check the real artifact (prove-it-works). Break larger work into independently verifiable units. Use the [factory rules](.github/instructions/verification.instructions.md) for case discovery, independent review, and regression checks.
+Use pstack, a collection of agent skills for software development, when available. You can also follow these steps without plugins. Frame one observable outcome (sharpen), establish a baseline, show a failing example, make the smallest change that passes (TDD), and check the real artifact (prove-it-works). Break larger work into independently verifiable units. Use the [factory rules](.github/instructions/verification.instructions.md) for case discovery, independent review, and regression checks.
 
 ## Project boundaries
 
