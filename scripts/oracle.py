@@ -1,9 +1,10 @@
 """Read pinned reference inputs and build isolated C++ drivers."""
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import subprocess
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,8 +13,13 @@ PINS = json.loads((REF / "source.json").read_text())
 CPP_FLAGS = ("-std=c++17", "-O2", "-ffp-contract=off")
 
 
-def cxx():
-    return os.environ.get("CXX", "c++")
+def require_assertions():
+    if not __debug__:
+        raise SystemExit("Verification requires Python assertions")
+
+
+def cxx(default="c++"):
+    return os.environ.get("CXX", default)
 
 
 def compile_c(binary, source, *, flags=(), libs=()):
@@ -48,6 +54,12 @@ def verified(path, url, digest, size=None):
     return data
 
 
+@dataclass(frozen=True)
+class Checkout:
+    path: Path
+    explicit: bool
+
+
 def checkout(key):
     """Explicit checkouts are authoritative. Only implicit siblings may lack a blob."""
     pin = PINS[key]
@@ -56,12 +68,13 @@ def checkout(key):
             path = Path(os.environ[name])
             if not path.is_dir():
                 raise SystemExit(f"Missing checkout: {path}")
-            return path, True
-    return ROOT.parent / pin["repo"].split("/")[-1], False
+            return Checkout(path, True)
+    return Checkout(ROOT.parent / pin["repo"].split("/")[-1], False)
 
 
 def local_blob(key, name):
-    path, explicit = checkout(key)
+    source = checkout(key)
+    path = source.path
     if not path.is_dir():
         return None
     spec = f"{PINS[key]['revision']}:{name}"
@@ -71,7 +84,7 @@ def local_blob(key, name):
     )
     if blob.returncode == 0:
         return blob.stdout
-    if explicit:
+    if source.explicit:
         raise SystemExit(f"{path} missing {spec}: {blob.stderr.decode()}")
     return None
 
@@ -90,3 +103,16 @@ def pinned(key, name):
         raise SystemExit(f"Set {pin['env']} to a checkout containing {revision}:{name}")
     url = f"https://raw.githubusercontent.com/{pin['repo']}/{revision}/{name}"
     return verified(ROOT / "target/oracle-cache" / revision / name, url, digest)
+
+
+def export(key, dest, names):
+    """Stage pinned headers and translation units in one flat build directory."""
+    sources = []
+    for name in names:
+        path = dest / Path(name).name
+        data = pinned(key, name)
+        with path.open("xb") as output:
+            output.write(data)
+        if path.suffix == ".cpp":
+            sources.append(path)
+    return sources

@@ -1,57 +1,31 @@
 """Instrument only a fresh export of the pinned fork under ignored target/."""
 
-if not __debug__:
-    raise SystemExit("Verification requires Python assertions")
-
-from pathlib import Path
 import shutil
-import subprocess as sp
 import tempfile
+from pathlib import Path
 
-from oracle import PINS, checkout
+from oracle import ROOT, require_assertions
+from reference_build import build_fork, fork_sources
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[3]
-
-PIN = PINS["fork"]["revision"]
-repo, _ = checkout("fork")
-(ROOT / "target").mkdir(exist_ok=True)
-base = Path(tempfile.mkdtemp(prefix="shadow-", dir=ROOT / "target"))
-src = base / "source"
-src.mkdir()
-archive = base / "source.tar"
-sp.run(["git", "--no-lazy-fetch", "--no-replace-objects", "-C", repo, "archive", "-o", archive, PIN], check=True)
-sp.run(["tar", "xf", archive, "-C", src], check=True)
-archive.unlink()
-shutil.copy(HERE / "probe.h", src / "src")
-
-
-def edit(file, changes):
-    path = src / "src" / file
-    s = path.read_text()
-    for old, new in changes:
-        assert s.count(old) == 1, old
-        s = s.replace(old, new)
-    path.write_text('#include "probe.h"\n' + s)
-
-
-edit(
-    "myframe_events.cpp",
-    [
-        (
-            "pGuider->UpdateGuideState(pNewFrame, !m_continueCapturing);",
-            """if (pGuider->IsGuiding())
+EDITS = (
+    (
+        "myframe_events.cpp",
+        [
+            (
+                "pGuider->UpdateGuideState(pNewFrame, !m_continueCapturing);",
+                """if (pGuider->IsGuiding())
             shadow_probe::sample(pNewFrame->FrameNum, pNewFrame->ImageId, pNewFrame->Size.x, pNewFrame->Size.y, pNewFrame->ImageData);
         pGuider->UpdateGuideState(pNewFrame, !m_continueCapturing);""",
-        )
-    ],
-)
-edit(
-    "mount.cpp",
-    [
-        (
-            "int requestedXAmount = plan.raMs;",
-            """if (moveOptions & MOVEOPT_ALGO_RESULT)
+            )
+        ],
+    ),
+    (
+        "mount.cpp",
+        [
+            (
+                "int requestedXAmount = plan.raMs;",
+                """if (moveOptions & MOVEOPT_ALGO_RESULT)
             shadow_probe::begin(pFrame->m_frameCounter, xDistance, yDistance, m_cal.xAngle, m_cal.yAngle,
                                 m_xRate, m_cal.yRate, xDirection == WEST ? plan.raMs : -plan.raMs,
                                 yDirection == SOUTH ? plan.decMs : -plan.decMs);
@@ -65,48 +39,57 @@ edit(
             m->my = ofs->mountOfs.Y;
         }
         int requestedXAmount = plan.raMs;""",
-        ),
-        (
-            "long raMoveMs = (long) moveWatch.ElapsedMs();",
-            """shadow_probe::finish(xResult);
+            ),
+            (
+                "long raMoveMs = (long) moveWatch.ElapsedMs();",
+                """shadow_probe::finish(xResult);
         long raMoveMs = (long) moveWatch.ElapsedMs();""",
-        ),
-        (
-            "yResult = MoveAxis(yDirection, requestedYAmount, moveOptions, &yMoveResult);",
-            """yResult = MoveAxis(yDirection, requestedYAmount, moveOptions, &yMoveResult);
+            ),
+            (
+                "yResult = MoveAxis(yDirection, requestedYAmount, moveOptions, &yMoveResult);",
+                """yResult = MoveAxis(yDirection, requestedYAmount, moveOptions, &yMoveResult);
             shadow_probe::finish(yResult);""",
-        ),
-        (
-            "long moveMs = (long) moveWatch.ElapsedMs();",
-            """shadow_probe::current = nullptr;
+            ),
+            (
+                "long moveMs = (long) moveWatch.ElapsedMs();",
+                """shadow_probe::current = nullptr;
         long moveMs = (long) moveWatch.ElapsedMs();""",
-        ),
-    ],
-)
-edit(
-    "scope.cpp",
-    [
-        (
-            "duration = plan.ms;",
-            """duration = plan.ms;
+            ),
+        ],
+    ),
+    (
+        "scope.cpp",
+        [
+            (
+                "duration = plan.ms;",
+                """duration = plan.ms;
         shadow_probe::dispatch(direction == WEST || direction == SOUTH ? duration : -duration);""",
-        )
-    ],
+            )
+        ],
+    ),
 )
-build = base / "build"
-sp.run(
-    [
-        "cmake",
-        "-G",
-        "Ninja",
-        "-S",
-        src,
-        "-B",
-        build,
-        "-DPHD_BUILD_TESTS=OFF",
-        "-DCMAKE_BUILD_TYPE=Release",
-    ],
-    check=True,
-)
-sp.run(["cmake", "--build", build, "--target", "phd2", "-j", "8"], check=True)
-print(base)
+
+
+def edit(src, file, changes):
+    path = src / "src" / file
+    s = path.read_text()
+    for old, new in changes:
+        assert s.count(old) == 1, old
+        s = s.replace(old, new)
+    path.write_text('#include "probe.h"\n' + s)
+
+
+def main():
+    require_assertions()
+    (ROOT / "target").mkdir(exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="shadow-", dir=ROOT / "target"))
+    src = fork_sources(base)
+    shutil.copy(HERE / "probe.h", src / "src")
+    for file, changes in EDITS:
+        edit(src, file, changes)
+    build_fork(src)
+    print(base)
+
+
+if __name__ == "__main__":
+    main()

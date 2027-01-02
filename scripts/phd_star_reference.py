@@ -92,7 +92,7 @@ int main() {
 """
 
 
-if __name__ == "__main__":
+def main():
     with tempfile.TemporaryDirectory() as work:
         binary = build(Path(work))
         pixels = [0] * 2500
@@ -112,3 +112,7 @@ if __name__ == "__main__":
         ):
             raise SystemExit(f"Unexpected PHD2 pair measurement: {line}")
         print(line, end="")
+
+
+if __name__ == "__main__":
+    main()

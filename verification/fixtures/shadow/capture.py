@@ -1,16 +1,15 @@
 """Capture the isolated reference into a new private file, never a live device."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-from session_kernel import compile_reference, compare
-from oracle import REF, compile_cpp
+from oracle import REF, ROOT, compile_cpp, require_assertions
+from session_kernel import compare, compile_reference
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 
 
 def boundary(directory):
@@ -50,7 +49,8 @@ def capture(directory):
     return data
 
 
-if __name__ == "__main__":
+def main():
+    require_assertions()
     with tempfile.TemporaryDirectory() as tmp:
         if sys.argv[1:] == ["--boundary"]:
             boundary(Path(tmp))
@@ -61,3 +61,7 @@ if __name__ == "__main__":
     with tempfile.NamedTemporaryFile(dir=path, suffix=".ndjson", delete=False) as out:
         out.write(data)
         print(out.name)
+
+
+if __name__ == "__main__":
+    main()

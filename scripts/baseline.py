@@ -4,16 +4,11 @@ import math
 from pathlib import Path
 import subprocess as sp
 import tempfile
-from oracle import CPP_FLAGS, PINS, REF, ROOT, compile_cpp, cxx, pinned
+from oracle import CPP_FLAGS, PINS, REF, ROOT, compile_cpp, cxx, export
 
 V = ROOT / "verification"
 PIN = PINS["historical"]
 REV = PIN["revision"]
-
-
-def snapshot(dest):
-    for name in PIN["sha256"]:
-        (dest / Path(name).name).write_bytes(pinned("historical", name))
 
 
 def run(binary, mode, lines, timeout=5):
@@ -91,9 +86,9 @@ def compare(expected, actual):
 def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        snapshot(work)
+        sources = export("historical", work, PIN["sha256"])
         binary = work / "pilots"
-        compile_cpp(binary, REF / "pilots.cpp", *sorted(work.glob("*.cpp")), includes=[work, REF])
+        compile_cpp(binary, REF / "pilots.cpp", *sorted(sources), includes=[work, REF])
         actual = measure(binary)
         traces = resist_traces(binary)
     trace_path = V / "reports/resist-switch.json"

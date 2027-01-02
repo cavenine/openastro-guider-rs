@@ -1,16 +1,16 @@
 """SHADOW-006. Isolate the static observer and replay fresh C++ observations."""
 
 import json
-from pathlib import Path
 import subprocess as sp
-import tempfile
 import sys
+import tempfile
+from pathlib import Path
+
+from oracle import ROOT, compile_c, require_assertions
+from reference_build import musl
 from session_kernel import compile_reference
-from oracle import compile_c
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-TARGET = "x86_64-unknown-linux-musl"
 
 
 def sequence(tmp, expected):
@@ -72,46 +72,35 @@ def verify(command, data, frames=6, lost=1, pulses=8):
     print("Isolated match", frames, "frames", pulses, "pulses, max decision time", elapsed, "ns")
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    launcher = Path(tmp) / "isolate"
-    compile_c(launcher, HERE / "isolate.c", libs=["-lseccomp"])
-    sp.run(
-        [
-            "cargo",
-            "build",
-            "--locked",
-            "-p",
-            "guider-shadow",
-            "--release",
-            "--target",
-            TARGET,
-            "--config",
-            f'target.{TARGET}.linker="rust-lld"',
-        ],
-        cwd=ROOT,
-        check=True,
-        timeout=180,
-    )
-    command = [launcher, ROOT / "target" / TARGET / "release/guider-shadow"]
-    expected = (HERE / "session.ndjson").read_bytes()
-    verify(command, expected)
-    stream, pulses = sequence(tmp, expected)
-    verify(command, stream, 120, 2, pulses)
-    with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE) as stalled:
-        stalled.stdin.write(expected[:500])
-        stalled.stdin.flush()
-        capture = sp.check_output(
-            [sys.executable, HERE / "capture.py"], cwd=ROOT, text=True, timeout=110
+def main():
+    require_assertions()
+    with tempfile.TemporaryDirectory() as tmp:
+        launcher = Path(tmp) / "isolate"
+        compile_c(launcher, HERE / "isolate.c", libs=["-lseccomp"])
+        command = [launcher, musl("guider-shadow")]
+        expected = (HERE / "session.ndjson").read_bytes()
+        verify(command, expected)
+        stream, pulses = sequence(tmp, expected)
+        verify(command, stream, 120, 2, pulses)
+        with sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE) as stalled:
+            stalled.stdin.write(expected[:500])
+            stalled.stdin.flush()
+            capture = sp.check_output(
+                [sys.executable, HERE / "capture.py"], cwd=ROOT, text=True, timeout=110
+            )
+            print(capture.splitlines()[0])
+            assert stalled.poll() is None
+            stalled.kill()
+            stalled.wait(timeout=5)
+        data = Path(capture.splitlines()[-1]).read_bytes()
+        assert data == expected
+        verify(command, data)
+        broken = sp.run(command, input=data[500:], capture_output=True, timeout=5)
+        assert broken.returncode == 1 and json.loads(broken.stdout)["status"] == "incomplete"
+        print(
+            "Denied socket and file open, rejected partial reconnect, recovered from a complete capture"
         )
-        print(capture.splitlines()[0])
-        assert stalled.poll() is None
-        stalled.kill()
-        stalled.wait(timeout=5)
-    data = Path(capture.splitlines()[-1]).read_bytes()
-    assert data == expected
-    verify(command, data)
-    broken = sp.run(command, input=data[500:], capture_output=True, timeout=5)
-    assert broken.returncode == 1 and json.loads(broken.stdout)["status"] == "incomplete"
-    print(
-        "Denied socket and file open, rejected partial reconnect, recovered from a complete capture"
-    )
+
+
+if __name__ == "__main__":
+    main()

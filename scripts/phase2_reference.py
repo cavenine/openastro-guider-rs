@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from oracle import REF, ROOT, compile_cpp, pinned
+from oracle import REF, ROOT, compile_cpp, cxx, export, pinned
 
 GP = "contributions/MPI_IS_gaussian_process/"
 
@@ -13,13 +13,11 @@ def source(path):
 
 
 def capture(tmp):
-    for base in ["guiding_stats", "guide_algorithm_lowpass_math", "zfilterfactory"]:
-        for suffix in [".cpp", ".h"]:
-            name = base + suffix
-            (tmp / name).write_text(source("src/" + name))
+    names = [f"src/{base}.{ext}" for base in ("guiding_stats", "guide_algorithm_lowpass_math", "zfilterfactory")
+             for ext in ("cpp", "h")]
+    export("historical", tmp, [*names, "src/circbuf.h"])
     (tmp / "phd.h").write_text((REF / "phd.h").read_text() +
                                '\n#include <stdexcept>\n#define ERROR_INFO std::runtime_error\n')
-    (tmp / "circbuf.h").write_text(source("src/circbuf.h"))
     for base in ["src/gaussian_process_guider", "src/gaussian_process",
                  "src/covariance_functions", "tools/math_tools"]:
         for suffix in [".cpp", ".h"]:
@@ -42,9 +40,9 @@ struct ManualClock : std::chrono::steady_clock {
         if name == "zfilter":
             end = body.index("/*    wxString", start, end)
         (tmp / (name + ".inc")).write_text(body[start:end] + "return dReturn; }\n")
-    # Keep the compiler used for the byte-exact Eigen traces independent of CXX.
+    # Default to the compiler used for the byte-exact Eigen traces.
     compile_cpp(tmp / "replay", REF / "phase2.cpp", *sorted(tmp.glob("*.cpp")),
-                includes=["/usr/include/eigen3", tmp], compiler="clang++", timeout=180)
+                includes=["/usr/include/eigen3", tmp], compiler=cxx("clang++"), timeout=180)
     for case in ["filters", "predictive-pec", "rollover"]:
         trace = subprocess.check_output(["./replay", case], cwd=tmp, timeout=30)
         path = ROOT / "verification/reports" / (case + ".csv")
@@ -56,6 +54,10 @@ struct ManualClock : std::chrono::steady_clock {
             yield case
 
 
-if __name__ == "__main__":
+def main():
     with TemporaryDirectory() as directory:
         raise SystemExit(int(bool(list(capture(Path(directory))))))
+
+
+if __name__ == "__main__":
+    main()

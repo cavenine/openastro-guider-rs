@@ -48,7 +48,7 @@ def check(report):
         raise SystemExit("\n".join(errors))
 
 
-if __name__ == "__main__":
+def main():
     os.chdir(ROOT)
     os.environ["PATH"] += os.pathsep + os.pathsep.join(
         str(p) for p in (Path.home() / ".cargo/bin", ROOT / "target/tools/bin")
@@ -63,3 +63,7 @@ if __name__ == "__main__":
                     "--summary-only", "--output-path", report], check=True)
     verify = check_branches if branches else check
     verify(json.loads(report.read_text())["data"][0])
+
+
+if __name__ == "__main__":
+    main()

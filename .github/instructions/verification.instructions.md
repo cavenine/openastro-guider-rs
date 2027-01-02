@@ -5,8 +5,6 @@ applyTo: "verification/**,scripts/**,crates/**/tests/**"
 
 Follow the local [software factory workflow](../../docs/software-factory.md) for discovery, implementation, review, and handoff.
 
-For unresolved scientific questions, use the [scientific verification guidance](scientific-verification.instructions.md) to decide when to notify the owner and what evidence to request.
-
 ## Evidence requirements
 
 - Record the case ID, source revision, ordered inputs, time or seed, units, expected output, tolerance rationale, and reproduction command. Report the first differing step with actual and expected values.
@@ -18,6 +16,10 @@ For unresolved scientific questions, use the [scientific verification guidance](
 
 Use `python3 scripts/check.py --list` to see routine, optional and manual checks. Add checks to the shared catalog with their prerequisites and use `oracle.pinned` for revision-bound inputs. Run ignored Rust cases through `ignored_test.run_ignored` so an empty match fails. Record multi-stage and external workflows in the [verification guide](../../README.md) with the reason they run separately.
 
+Give each executable Python check a `main()`. Register checks in the catalog unless they have a documented separate entry point. Keep imports free of work. Document standalone workflows and their prerequisites.
+
+Test policy in the crate that owns it. Exercise transport and device mapping in adapter tests. Bound every child process and read with the shared [process harness](../../crates/guider-daemon/tests/harness/process.rs). Check the specific rejection exit code so crashes cannot pass.
+
 ## Coverage
 
-Follow the [coverage policy](../../docs/coverage.md). Pair each behavior with an executable specification and each production change with automated tests. Retain a permanent regression case for each defect. Run `python3 scripts/coverage.py` for production or test changes. Check measured counts, report gaps, and update the human status page when the coverage picture changes. Never treat unmeasured branches or empty suites as passing.
+Apply the [coverage policy and local checks](../../docs/coverage.md).

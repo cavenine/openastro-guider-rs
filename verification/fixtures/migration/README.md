@@ -5,7 +5,7 @@ Run from the repository root with Python 3.14 and uv.
 ```sh
 uv venv target/p8-venv
 uv pip install --python target/p8-venv/bin/python astropy==8.0.3 numpy==2.6.0
-target/p8-venv/bin/python verification/fixtures/migration/check.py
+target/p8-venv/bin/python scripts/check.py --only migration
 ```
 
 The [case](check.py) constructs a temporary full export and instance-one assets. The independent reference assessment used the [pinned fork](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e/src) files phdconfig.cpp (SaveAll), calibration_codec.cpp (SaveCalibration), myframe.cpp (asset paths) and image_math.cpp (map format). The expected conversion uses π/6 radians for 30 degrees. Exposure headers of 1 and 2 seconds correspond to 1000 and 2000 ms.

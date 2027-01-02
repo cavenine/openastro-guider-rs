@@ -1,4 +1,5 @@
 use guider_protocol::*;
+use guider_session::{Event::*, Plan, Star, StarStatus::*, Vec2};
 use serde_json::{Value, json};
 
 #[test]
@@ -16,7 +17,7 @@ fn idle_contract() {
     }
 }
 #[test]
-fn version_and_framing() {
+fn version_and_idle_state() {
     let view = Snapshot::default();
     let events = view.catch_up("local", 12345);
     assert_eq!(events.len(), 2);
@@ -34,12 +35,22 @@ fn version_and_framing() {
             .unwrap(),
         json!({"id":"x","jsonrpc":"2.0","result":{"version":"0.0.0-rs","phd_version":"0.0.0","phd_subver":"rs","msg_version":1,"fork":"openastro-guider","overlap_support":true}})
     );
+}
+
+#[test]
+fn malformed_requests() {
+    let view = Snapshot::default();
     for invalid in [b"[".as_slice(), b"1", b""] {
         assert_eq!(
             Target::ReadOnly.dispatch(&view, invalid).unwrap()["error"]["code"],
             -32700
         );
     }
+}
+
+#[test]
+fn batch_limits_and_notifications() {
+    let view = Snapshot::default();
     assert!(
         Target::ReadOnly
             .dispatch(&view, br#"[{"method":"get_version"}]"#)
@@ -61,29 +72,28 @@ fn version_and_framing() {
         100
     );
 }
-#[test]
-fn loss_and_recovery() {
-    use guider_session::{Event::*, Plan, Vec2};
-    let mut view = Snapshot::default();
-    let mut session = guider_session::Session::new(guider_session::Config::reference());
-    session.step(0, guider_session::Input::Guide);
-    let mut pixels = vec![0; 1089];
-    pixels[16 * 33 + 17] = 2500;
-    session.step(
-        1000,
-        guider_session::Input::Image(
-            1,
-            guider_session::Frame::new(33, 33, pixels, 65535).unwrap(),
-        ),
-    );
-    let sample = || ReplaySample {
+
+fn sample() -> ReplaySample {
+    ReplaySample {
         frame: 1,
         elapsed_ms: 1000,
         lock: Vec2(16., 16.),
-        star: session.measurement().unwrap(),
         hold_ms: 2000,
         average: 1.,
-    };
+        star: Star {
+            x: 17.,
+            y: 16.,
+            mass: 2500.,
+            peak: 2500,
+            snr: 21.,
+            hfd: 2.5,
+            status: Ok,
+        },
+    }
+}
+
+fn guiding() -> Snapshot {
+    let mut view = Snapshot::default();
     let events = view.replay(
         "h",
         0,
@@ -91,6 +101,12 @@ fn loss_and_recovery() {
         &[StarLost, Recovered, GuidingStarted, SettleBegin],
     );
     assert_eq!(events.last().unwrap()["Event"], "SettleBegin");
+    view
+}
+
+#[test]
+fn recovery_restores_settling_and_lock() {
+    let view = guiding();
     assert_eq!(
         Target::ReadOnly
             .dispatch(&view, br#"{"method":"get_lock_position","id":1}"#)
@@ -103,7 +119,17 @@ fn loss_and_recovery() {
             .unwrap()["result"],
         true
     );
+}
+
+fn lost_lock() -> Snapshot {
+    let mut view = guiding();
     view.replay("h", 0, sample(), &[StarLost]);
+    view
+}
+
+#[test]
+fn catch_up_after_loss() {
+    let view = lost_lock();
     let events = view.catch_up("h", 0);
     assert_eq!(
         events
@@ -118,6 +144,11 @@ fn loss_and_recovery() {
         ]
     );
     assert_eq!(events[3]["State"], "LostLock");
+}
+
+#[test]
+fn recovery_then_failed_settle_and_stop() {
+    let mut view = lost_lock();
     let correction = Correction(
         Vec2(1., 0.),
         Plan {
@@ -132,7 +163,7 @@ fn loss_and_recovery() {
         &[
             Recovered,
             SettleDone(false, 2, 1),
-            correction.clone(),
+            correction,
             GuidingStopped,
         ],
     );
@@ -148,23 +179,13 @@ fn loss_and_recovery() {
 
 #[test]
 fn log_status_and_write_failures() {
-    use guider_session::{Event::*, Plan, Star, StarStatus::*, Vec2};
     let mut sample = ReplaySample {
         frame: 5,
         elapsed_ms: 6000,
-        lock: Vec2(16., 16.),
         average: 0.,
-        hold_ms: 2000,
-        star: Star {
-            x: 16.,
-            y: 16.,
-            mass: 2500.,
-            peak: 2500,
-            snr: 21.,
-            hfd: 2.5,
-            status: Ok,
-        },
+        ..sample()
     };
+    sample.star.x = 16.;
     for (status, code) in [
         (Ok, 7),
         (Saturated, 7),

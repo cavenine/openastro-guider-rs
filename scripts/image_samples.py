@@ -2,13 +2,12 @@
 import bz2
 import hashlib
 import json
-from pathlib import Path
 import struct
 import tarfile
 from io import BytesIO
-from oracle import verified
 
-ROOT = Path(__file__).resolve().parents[1]
+from oracle import ROOT, verified
+
 FILES = ROOT / "verification/fixtures/image"
 
 
@@ -32,7 +31,7 @@ def fetch(record, name, digest, size):
     return BytesIO(verified(ROOT / "target" / name, url, digest, size))
 
 
-if __name__ == "__main__":
+def main():
     with fetch(3254683, "example-cryo-LFC.tar.bz2",
                "318c947e228430080301dbe8d3c3f770545050d1cac85fd51d2341f70c5ba0a6", 21041152) as stream:
         with tarfile.open(fileobj=stream, mode="r|bz2") as archive:
@@ -44,3 +43,7 @@ if __name__ == "__main__":
                "26b3321f3fbb27900231370692023aeb3d04cb4609f2286b06f9601221e1056a", 11337487) as stream:
         data = bz2.decompress(stream.read())
         compare("aspen.json", crop(data, "290d2313879b2af73840aa495450a1ceb56cfbbe8441c73e798b389b20980d8c", 4109, 2880, 927, 1936))
+
+
+if __name__ == "__main__":
+    main()

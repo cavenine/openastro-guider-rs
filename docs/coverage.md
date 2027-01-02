@@ -6,7 +6,7 @@ Every implemented behavior needs an executable specification. Every production c
 
 | Scope | Required evidence |
 |---|---|
-| Rust workspace | At least 95% line coverage and no decline from the reviewed baseline |
+| Rust workspace | 100% of instrumented lines. Never lower the reviewed baseline. |
 | Guiding algorithms and calibration math | 100% lines and branches |
 | Image processing and star tracking | 100% lines |
 | Guiding state machine | Exercise every specified transition, including cancellation and failure |
@@ -23,13 +23,13 @@ Track coverage as each capability lands. Keep approved cases that lack an implem
 3. Run `python3 scripts/coverage.py` after production or test changes. Inspect the per-file counts and `verification/reports/coverage.json`. Keep reports local because they include machine paths.
 4. Record material changes to measured totals and outstanding gaps in [STATUS.md](../STATUS.md). Link the tests that support the claim.
 
-The [line gate](../scripts/coverage.py) checks instrumented Rust source reported by cargo-llvm-cov. It excludes test harnesses by default and does not measure C++, Python or behavior completeness. The initial workspace baseline is 100% of 23 lines. This currently imposes a stronger limit than 95%. Review any change to measurement scope or baseline independently. Never lower a threshold or exclude code to pass a check.
+The [line gate](../scripts/coverage.py) checks instrumented Rust source reported by cargo-llvm-cov. It excludes test harnesses by default and does not measure C++, Python or behavior completeness. The gate takes the higher of the 95% floor and the 100% reviewed baseline. See [coverage history](../STATUS.md#test-coverage). Review any change to measurement scope or baseline independently. Never lower a threshold or exclude code to pass a check.
 
 ## What each check tells us
 
 - **Differential tests** compare reviewed reference outputs with Rust. For a known defect, a separate expectation defines the desired result.
 - **Property tests** use proptest to vary inputs and histories. Preserve minimized failing examples as deterministic regression tests.
-- **Branch coverage** needs a separate instrumented run. Run the nightly branch gate separately from stable line coverage. The initial run missed five input-validation outcomes. The gate rejected the 13/18 assistant result before the missing tests were added.
+- **Branch coverage** needs a separate instrumented run. Run the nightly branch gate separately from stable line coverage. Report both denominators, the focused test, workspace result and any unmeasured targets.
 - **Mutation testing** with cargo-mutants should demonstrate that a changed operator or removed reset fails a test. Investigate surviving mutations and document equivalent ones.
 - **Fuzz testing** with cargo-fuzz should exercise untrusted protocol and image inputs as those parsers land. Reduce any failure into a replayable case.
 - **Scientific checks** compare measurements with independent calculations or known physical inputs. Executing all lines cannot establish an unbiased result.

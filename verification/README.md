@@ -1,10 +1,24 @@
 # Work queue
 
-See [project status](../STATUS.md) for phase progress and release readiness. Choose the first ready task you can complete independently. Record who is working, the date and affected paths. Leave reproducible evidence and a concrete next action when handing off. Respect existing work. The queue is local until a shared tracker exists.
+See [project status](../STATUS.md) for release readiness and [queue rules](../docs/software-factory.md#queue-statuses) for eligibility and handoff.
+
+## Open work
 
 | ID | Status | Task and completion evidence |
 |---|---|---|
-| Architecture hardening | Local commit authorized · 2027-01-01 · Codex | [AH-001 through AH-010](architecture-hardening.md) take precedence over feature integration. [Review follow-up](architecture-hardening.md#external-review-follow-up) passed locally. Keep changes local until the owner authorizes a push. |
+| Architecture hardening | Blocked · owner clearance · 2027-01-01 | [Third review](architecture-hardening-review.md) addressed. The owner authorized one local commit of the [verified third-pass changes](architecture-hardening.md#third-pass-local-results). No unclaimed task is ready. **Do not stage or commit further changes, push, open a PR or resume production integration.** This overrides the normal commit and milestone policy. Only an explicit owner instruction lifts the specified restriction. Record it here before resuming that action. |
+| Phase 10 · SHADOW-008 | Blocked · awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
+| Phase 11 · TRIAL-003 | Blocked · awaiting field comparison and operator authorization | Follow the [trial checklist](supervised-imaging.md#operator-checklist-for-a-future-trial) after the client and equipment path is verified. |
+| Alpha · ALPHA-002 | Blocked · owner clearance | Verify saved captures against the fork and ARA. Check frame identity across consecutive sessions, error responses and image bytes using an isolated temporary directory. |
+| Alpha · ALPHA-003 | Blocked · owner clearance | Verify profile switching and persistence across daemon restarts. Compare migrated assets and calibrated measurements with the pinned reference. |
+| Alpha · ALPHA-004 | Blocked · owner clearance | The Rust simulator rejects forced calibration requested by the [ARA tuning wizard](ara-wizard-review.md). Start with known pulse response, no motion and cancellation, then verify the assistant, guided check and repeat-night path. |
+| Field preparation | Owner only | [Collect normal C++ session evidence](field-night.md) privately. Full synchronized replay remains open. |
+| DESI-003 | Investigate · scientific review needed | Investigate the remaining three disagreements and test the pixel hypothesis on independent data. Seek scientific review before automatic rejection of compact peaks. |
+
+## Completed cases
+
+| ID | Status | Task and completion evidence |
+|---|---|---|
 | HYS-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Preserve approved](fixtures/hysteresis/review.md). All ten corrections agree exactly. Compare the future Rust trace to the table. |
 | GA-001 review | Reviewed · Codex phase0_review · 2026-12-31 | [Correct approved for the synthetic pilot](fixtures/assistant-gap/review.md). Check both amplitudes and exact windows. General gap policy remains open. |
 | Audit review | Reviewed · Codex phase0_review · 2026-12-31 | [Triage accepted](audit-review.md). All 46 IDs mapped once. Pin each experiment before promotion and keep unresolved investigations open. |
@@ -63,18 +77,11 @@ See [project status](../STATUS.md) for phase progress and release readiness. Cho
 | Phase 10 · SHADOW-007 | Reviewed · 2026-12-31 | [Full simulated daemon](fixtures/shadow/daemon/README.md) matched 14 synchronized images and all guiding commands in [independent review](shadow-daemon-review.md). |
 | Phase 10 · SHADOW-007 delivery | Reviewed · 2026-12-31 | [Reader restart](shadow-reader-review.md) recovered all 14 pairs. Commands matched the control. The [previous daemon CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53087699901) passed all 14 negative controls. |
 | Phase 10 · SHADOW-007 observer | Reviewed · 2026-12-31 | [Concurrent comparison](shadow-concurrent-review.md) matched all 14 frames after restart. A reversed RA request failed at frame 9 in confined replay. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53088571393) passed. The connected trial runs locally. |
-| Phase 10 · SHADOW-008 | Awaiting field observations | Triage the first divergence per authorized session. See [required evidence](shadow-source-review.md#evidence-that-would-change-the-verdict). |
 | Phase 11 · TRIAL-001 | Reviewed · 2027-01-01 | [Loopback stop rehearsal](supervised-imaging.md) passed at each request boundary. [Independent review](trial-stop-review.md) covers delayed completions and restart. |
 | Phase 11 · TRIAL-002 | Reviewed · 2027-01-01 | [Dither rehearsal](trial-dither-review.md) passed including loss, recovery, settling and stop before exposure. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53096497562) passed on `2e107f4`. |
-| Phase 11 · TRIAL-003 | Awaiting field comparison and operator authorization | Follow the [trial checklist](supervised-imaging.md#operator-checklist-for-a-future-trial) after the client and equipment path is verified. |
 | Alpha · ALPHA-001 | Reviewed · 2027-01-01 | [ARA through Rust to Bridge](fixtures/ara/README.md#alpha-001--ara-session-with-two-alpacabridge-fakes) passed on two Bridge architectures. [Independent review](alpha-review.md#reassessment-after-corrections) verified event ordering, cancellation and disconnect. [Workspace CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53102682745) passed on `8d1cc6a`. |
-| Alpha · ALPHA-002 | Ready | Verify saved captures against the fork and ARA. Check frame identity across consecutive sessions, error responses and image bytes using an isolated temporary directory. |
-| Alpha · ALPHA-003 | Ready | Verify profile switching and persistence across daemon restarts. Compare migrated assets and calibrated measurements with the pinned reference. |
-| Alpha · ALPHA-004 | Ready | The Rust simulator rejects forced calibration requested by the [ARA tuning wizard](ara-wizard-review.md). Start with known pulse response, no motion and cancellation, then verify the assistant, guided check and repeat-night path. |
-| Field preparation | Ready | [Collect normal C++ session evidence](field-night.md) privately. Full synchronized replay remains open. |
 | DESI-001 | Reviewed · 2027-01-01 | [Three finders](fixtures/desi/README.md) agreed on positions for 1,452 real cutouts. [Independent review](fixtures/desi/results-review.md) found seven shared deviations over a pixel. [Offline CI](https://github.com/cavenine/openastro-guider-rs/actions/runs/53106427311) passed on `1c54954` with 120 samples and 15 workspace negative controls. |
 | DESI-002 | Tested · 2027-01-01 | [Known pixel control](fixtures/desi/README.md) reproduced the fork across 121 cutouts. Only a test mask was applied. |
-| DESI-003 | Open | Investigate the remaining three disagreements and test the pixel hypothesis on independent data. Seek scientific review before automatic rejection of compact peaks. |
 
 ## Future investigation
 

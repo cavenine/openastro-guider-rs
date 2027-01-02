@@ -12,9 +12,10 @@ for arch in amd64 arm64; do
         amd64) cpu=x86_64 ;;
         arm64) cpu=aarch64 ;;
     esac
-    triple=$cpu-unknown-linux-musl
-    cargo build --release --locked -p guider-daemon --target "$triple" \
-        --config "target.$triple.linker=\"rust-lld\""
+    binary=$(PYTHONPATH="$PWD/scripts" python3 -c '
+import sys
+from reference_build import musl
+print(musl("guider-daemon", sys.argv[1]))' "$cpu")
     root=$stage/$arch
     mkdir -p "$root/DEBIAN"
     cat > "$root/DEBIAN/control" <<CONTROL
@@ -24,7 +25,7 @@ Architecture: $arch
 Maintainer: OpenAstro Guider RS contributors <noreply@localhost>
 Description: Loopback-only OpenAstro guider compatibility trial
 CONTROL
-    install -Dm755 "target/$triple/release/guider-daemon" "$root/usr/bin/openastro-guider-rs"
+    install -Dm755 "$binary" "$root/usr/bin/openastro-guider-rs"
     install -Dm644 packaging/openastro-guider-rs.service "$root/usr/lib/systemd/system/openastro-guider-rs.service"
     dpkg-deb --root-owner-group --build "$root" "target/packages/openastro-guider-rs_$arch.deb"
 done

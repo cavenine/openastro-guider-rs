@@ -3,25 +3,29 @@ use guider_session::{CaptureArea::*, Direction::*, Event::*, Input::*, Request::
 
 #[test]
 fn stop_in_flight() {
-    let mut s = guiding();
-    let out = s.step(2000, image(2, 17, 17));
-    assert_eq!(out.request, Some(Pulse(3, West, 250)));
-    assert_eq!(s.step(2050, Stop), cancel([LoopStopped], 3));
-    assert_eq!(s.step(2051, Guide), events([Rejected]));
-    assert_eq!(
-        s.step(2100, Move(3, Reply::Observed)),
-        events([
-            correction(Vec2(1., 1.), (250, 0)),
-            StepDone(Reply::Observed),
-            GuidingStopped
-        ])
-    );
-    assert_eq!(s.step(2200, Move(3, Reply::Observed)), Step::default());
-    assert_eq!(
-        s.step(2400, Guide),
-        with_request([], Capture(4, 1000, Full))
-    );
-    assert_eq!(s.step(2500, image(2, 18, 18)), Step::default());
+    for reply in [Reply::Observed, Reply::Refused, Reply::Unknown] {
+        let mut s = guiding();
+        let out = s.step(2000, image(2, 17, 17));
+        assert_eq!(out.request, Some(Pulse(3, West, 250)));
+        assert_eq!(s.step(2050, Stop), cancel([LoopStopped], 3));
+        assert_eq!(s.step(2051, Guide), events([Rejected]));
+        let expected = if reply == Reply::Observed {
+            events([correction(Vec2(1., 1.), (250, 0)), GuidingStopped])
+        } else {
+            events([GuidingStopped])
+        };
+        assert_eq!(s.step(2100, Move(3, reply)), expected);
+        assert_eq!(s.step(2200, Move(3, Reply::Observed)), Step::default());
+        assert_eq!(
+            s.step(2400, Guide),
+            with_request([], Capture(4, 1000, Full))
+        );
+        assert_eq!(s.step(2500, image(2, 18, 18)), Step::default());
+        assert_eq!(
+            s.step(3400, image(4, 17, 17)),
+            with_request([GuidingStarted, SettleBegin], Capture(5, 1000, Tracking))
+        );
+    }
 }
 
 #[test]
@@ -47,6 +51,10 @@ fn pause_and_terminal_exposures() {
         s.step(3400, image(4, 16, 16)),
         events([LoopStopped, GuidingStopped])
     );
+}
+
+#[test]
+fn paused_single_exposure_still_completes() {
     for ok in [true, false] {
         let mut s = Session::new(config());
         assert_eq!(s.step(0, Single), with_request([], Capture(1, 1000, Full)));
@@ -69,30 +77,6 @@ fn pause_and_terminal_exposures() {
         );
         assert_eq!(s.step(1000, Stop), Step::default());
         assert_eq!(s.step(1000, PauseAt(Pause::Full)), events([Rejected]));
-    }
-}
-
-#[test]
-fn ten_failed_moves_stop() {
-    let mut s = guiding();
-    let mut id = 2;
-    for i in 1..=20 {
-        let out = s.step(id * 1000, image(id, 15, 16));
-        id += 1;
-        assert_eq!(out.request, Some(Pulse(id, East, 250)));
-        let out = s.step(
-            id * 1000,
-            Move(
-                id,
-                if i == 10 {
-                    Reply::Observed
-                } else {
-                    Reply::Unknown
-                },
-            ),
-        );
-        id += 1;
-        assert_eq!(out.events.contains(&MountFailed), i == 20);
     }
 }
 
@@ -130,24 +114,49 @@ fn paused_frames_can_settle() {
 }
 
 #[test]
-fn stop_racing_tenth_failure_and_pause_before_ra_result() {
+fn stop_racing_tenth_failure() {
     let mut s = guiding();
     for i in 1..=10 {
-        s.step(2 * i * 1000, image(2 * i, 17, 16));
-        if i == 1 {
-            s.step(2200, PauseAt(Pause::Corrections));
-        }
-        if i == 10 {
-            s.step(20100, Stop);
-        }
-        let a = s.step(2 * i * 1000 + 250, Move(2 * i + 1, Reply::Refused));
-        if i == 1 {
-            s.step(2300, PauseAt(Pause::Running));
-        }
-        if i == 10 {
-            assert_eq!(a, events([StepDone(Reply::Refused), GuidingStopped]));
-        }
+        assert_eq!(
+            s.step(2 * i * 1000, image(2 * i, 17, 16)).request,
+            Some(Pulse(2 * i + 1, West, 250))
+        );
+        let expected = if i == 10 {
+            assert_eq!(s.step(20100, Stop), cancel([LoopStopped], 21));
+            events([GuidingStopped])
+        } else {
+            with_request([], Capture(2 * i + 2, 1000, Tracking))
+        };
+        assert_eq!(
+            s.step(2 * i * 1000 + 250, Move(2 * i + 1, Reply::Refused)),
+            expected
+        );
     }
+}
+
+#[test]
+fn pause_before_refusal_keeps_capture_and_drops_dec() {
+    let mut s = guiding();
+    assert_eq!(
+        s.step(2000, image(2, 17, 17)).request,
+        Some(Pulse(3, West, 250))
+    );
+    assert_eq!(
+        s.step(2200, PauseAt(Pause::Corrections)),
+        events([Paused(Pause::Corrections)])
+    );
+    assert_eq!(
+        s.step(2250, Move(3, Reply::Refused)),
+        with_request([], Capture(4, 1000, Tracking))
+    );
+    assert_eq!(
+        s.step(2300, PauseAt(Pause::Running)),
+        events([Paused(Pause::Running)])
+    );
+    assert_eq!(
+        s.step(3300, image(4, 17, 17)).request,
+        Some(Pulse(5, West, 250))
+    );
 }
 
 #[test]
@@ -250,4 +259,25 @@ fn stopping_before_dec_dispatch_omits_its_limit_flag() {
     let end = s.step(2250, Move(3, Reply::Observed));
     assert!(end.events.contains(&correction(Vec2(1., 2.), (250, 0))));
     assert_eq!(end.request, None);
+}
+
+#[test]
+fn pause_then_resume_does_not_reissue_deferred_axis() {
+    let mut s = guiding();
+    s.step(2000, image(2, 17, 17));
+    assert_eq!(
+        s.step(2010, PauseAt(Pause::Full)),
+        events([Paused(Pause::Full)])
+    );
+    assert_eq!(
+        s.step(2020, PauseAt(Pause::Running)),
+        events([Paused(Pause::Running)])
+    );
+    assert_eq!(
+        s.step(2300, Move(3, Reply::Observed)),
+        with_request(
+            [correction(Vec2(1., 1.), (250, 0))],
+            Capture(4, 1000, Tracking)
+        )
+    );
 }

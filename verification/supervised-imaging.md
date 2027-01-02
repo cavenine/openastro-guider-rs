@@ -4,7 +4,7 @@
 
 ## TRIAL-001 · Stop during a correction
 
-Correct a cancellation delay on baseline `d44caff`. Run `cargo test --locked -p guider-alpaca --test device stop`. The [test cases](../crates/guider-alpaca/tests/device.rs) check the exact HTTP request sequence and ordered session responses. Use the injected monotonic clock in milliseconds.
+Correct a cancellation delay on baseline `d44caff`. Run `cargo test --locked -p guider-alpaca --test device stop`. The [device tests](../crates/guider-alpaca/tests/device.rs) check the HTTP request sequence. Run `cargo test --locked -p guider-session --test session stop` for [ordered session responses](../crates/guider-session/tests/session/interruption.rs). Use the injected monotonic clock in milliseconds.
 
 Before the fix a previously cancelled 250 ms West request still queried CanPulseGuide, Slewing and IsPulseGuiding. Each read has a 5 s timeout. The cooperative cancellation signal must prevent the next request at every boundary. Stop after zero, one, two and three successful reads. Expect exactly that prefix, no PUT and Refused. This cannot interrupt an HTTP call in progress or close the race between the last check and a write.
 

@@ -4,21 +4,19 @@ import shlex
 import subprocess
 import tempfile
 
-from oracle import compile_cpp, pinned
+from oracle import ROOT, compile_cpp, export
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 SESSION = HERE.parent / "session"
 
 
 def build_reader(work):
-    for name in ["logparser.h", "logparser.cpp"]:
-        (work / name).write_bytes(pinned("insight", name))
+    sources = export("insight", work, ["logparser.h", "logparser.cpp"])
 
     def wx(*args):
         return shlex.split(subprocess.check_output(["wx-config", *args], text=True, timeout=10))
 
-    return compile_cpp(work / "read", HERE / "read.cpp", work / "logparser.cpp",
+    return compile_cpp(work / "read", HERE / "read.cpp", *sources,
                        flags=wx("--cxxflags"), includes=[work], libs=wx("--libs", "base"))
 
 
@@ -46,7 +44,7 @@ def compare(output):
                 raise ValueError(f"LOG-001 frame {row[0]} {field} expected {wanted}, got {value}")
 
 
-if __name__ == "__main__":
+def main():
     target = ROOT / "target"
     (target / "insight").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target / "insight") as directory:
@@ -59,3 +57,7 @@ if __name__ == "__main__":
         output = subprocess.check_output([reader], input=log.read_text(), text=True, timeout=5)
         compare(output)
         print("LOG-001 Insight parsed four corrections and one excluded lost frame")
+
+
+if __name__ == "__main__":
+    main()

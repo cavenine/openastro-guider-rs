@@ -6,16 +6,14 @@ Local checks on December 31, 2026 use [OpenAstro Guider at 407a47ba](https://git
 
 ```sh
 python3 scripts/check.py
-python3 scripts/check_negative.py
-python3 scripts/phase2_reference.py
+python3 scripts/check.py --only phase2 long-pec
 cargo test --locked -p guider-algorithms
-cargo test --locked --release --test long_pec -- --ignored --nocapture
 python3 scripts/coverage.py
 python3 scripts/coverage.py --branches
 cargo mutants --file 'crates/guider-algorithms/src/**/*.rs' -F 'replace (.*reset|.*settled|.*set_factor|.*dither) with \(\)|> with >= in PredictivePec::step' -o target/phase2-mutations
 ```
 
-Routine checks use committed CSVs and the earlier C++ pilots. The [optional rebuild](../scripts/phase2_reference.py) reads the full Git pin from the source manifest. It needs a sibling checkout or GUIDER_CPP, Eigen under /usr/include/eigen3 and Clang (tested with 21.1.8 on Linux). It reads source objects without changing the checkout. The [driver](reference/phase2.cpp) substitutes a manual clock, isolates the Identity and ZFilter result methods and omits debug output. It compiles C++17 with contraction disabled. All three CSVs reproduced byte for byte. Inspect reports if another toolchain changes the last digits. Never overwrite expectations automatically.
+Routine checks use committed CSVs and the earlier C++ pilots. The [optional rebuild](../scripts/phase2_reference.py) reads the full Git pin from the source manifest. It needs a sibling checkout or GUIDER_CPP, Eigen under /usr/include/eigen3 and a C++17 compiler. The default is clang++ (tested with 21.1.8 on Linux). Set `CXX` to select another compiler. It reads source objects without changing the checkout. The [driver](reference/phase2.cpp) substitutes a manual clock, isolates the Identity and ZFilter result methods and omits debug output. It compiles C++17 with contraction disabled. All three CSVs reproduced byte for byte. Inspect reports if another toolchain changes the last digits. Never overwrite expectations automatically.
 
 ## Preserve
 

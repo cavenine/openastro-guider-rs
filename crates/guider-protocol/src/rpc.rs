@@ -2,13 +2,11 @@
 use crate::{FORK, Setup, Snapshot, VERSION, bridge, setup};
 use serde_json::{Value, json};
 
-/// The daemon holds shared handles between calls and borrows the state for
-/// one dispatch. Both forms have the same three profiles.
-#[derive(Clone)]
-pub enum Target<S, B> {
+/// State borrowed for a single RPC dispatch.
+pub enum Target<'a> {
     ReadOnly,
-    Simulator(S),
-    Bridge(B),
+    Simulator(&'a mut Setup),
+    Bridge(Bridge<'a>),
 }
 
 pub struct Bridge<'a> {
@@ -36,7 +34,7 @@ pub(super) fn parameter<'a>(params: &'a Value, name: &str, index: usize) -> Opti
     params.get(name).or_else(|| params.get(index))
 }
 
-impl Target<&mut Setup, Bridge<'_>> {
+impl Target<'_> {
     /// One complete line without terminator. None means notification only.
     pub fn dispatch(&mut self, view: &Snapshot, line: &[u8]) -> Option<Value> {
         let invalid = |message| Some(RpcError(-32600, message).reply(&Value::Null));

@@ -93,7 +93,10 @@ pub struct Fake {
 }
 impl Fake {
     pub fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap()
+        // Preserve the log after a server panic. Drop propagates the original failure.
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
     pub fn new(device: &'static str, w: usize, h: usize) -> Self {
         Self::at(device, w, h, 2)

@@ -1,12 +1,14 @@
 """Demonstrate real fixture mismatches and recovery in a disposable workspace."""
+
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from ignored_test import require_one_pass
+from oracle import ROOT
 
 
 def check(work, fixture, test, diagnostic, change):
@@ -22,14 +24,17 @@ def check(work, fixture, test, diagnostic, change):
         path.write_text(json.dumps(changed))
     command = ["cargo", "test", "--locked", "--offline", "--test", *test, "--", "--exact"]
     env = dict(os.environ, GA_001_CHILD="0")
-    failure = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
+    failure = subprocess.run(
+        command, cwd=work, env=env, capture_output=True, text=True, timeout=300
+    )
     if failure.returncode == 0 or diagnostic not in failure.stdout:
         raise SystemExit(f"Expected {diagnostic}\n{failure.stdout}\n{failure.stderr}")
     print(f"Detected {diagnostic}", flush=True)
     path.write_bytes(original)
-    recovered = subprocess.run(command, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
-    if recovered.returncode or "1 passed" not in recovered.stdout:
-        raise SystemExit(f"Recovery failed for {fixture}\n{recovered.stdout}")
+    recovered = subprocess.run(
+        command, cwd=work, env=env, text=True, stdout=subprocess.PIPE, timeout=300
+    )
+    require_one_pass(recovered, fixture)
     print(f"Recovered {fixture}", flush=True)
 
 
@@ -46,6 +51,7 @@ def corrupt_correction(step):
         fields = rows[step - 1].split(",")
         fields[4] = "99"
         rows[step - 1] = ",".join(fields)
+
     return change
 
 
@@ -101,7 +107,102 @@ def change_desi(rows):
     rows[0][1][1] += 1
 
 
-if __name__ == "__main__":
+CASES = (
+    (
+        "reference/observed.json",
+        ["hysteresis", "reproduces_reviewed_cpp_trace"],
+        "HYS-001 step 7: expected 0.13482 px",
+        change_hysteresis,
+    ),
+    (
+        "fixtures/assistant-gap/expected.json",
+        ["assistant", "reviewed_signals"],
+        "GA-001 dec_px: expected 0.25",
+        change_gap,
+    ),
+    (
+        "fixtures/resist-switch/observed.json",
+        ["resist_switch", "reproduces_resist_switch_trace"],
+        "RS-001 switch-and-veto step 11",
+        change_resist_switch,
+    ),
+    (
+        "fixtures/filters/observed.csv",
+        ["filters", "pinned_outputs"],
+        "row 11 expected 99",
+        corrupt_correction(11),
+    ),
+    (
+        "fixtures/predictive-pec/observed.csv",
+        ["predictive_pec", "pinned_predictions"],
+        "PEC step 91 expected 99",
+        corrupt_correction(91),
+    ),
+    (
+        "fixtures/image/observed.json",
+        ["corpus", "dark_correction"],
+        "pedestal corrected pixel (1,0) expected 31 got 30",
+        change_dark,
+    ),
+    (
+        "fixtures/image/selection.json",
+        ["corpus", "ordered_defect_maps"],
+        "aspen at 0/100",
+        change_selection,
+    ),
+    (
+        "fixtures/stars/observed.json",
+        ["stars", "fork_measurements"],
+        "STAR-001 pair x expected 16.5 got 16.4",
+        change_star,
+    ),
+    (
+        "fixtures/calibration/axes.csv",
+        ["axes", "reviewed_axes"],
+        "CAL-001 row 1 expected 3 got -",
+        change_axis,
+    ),
+    (
+        "fixtures/session/timeline.csv",
+        ["timeline", "recorded_timeline"],
+        "SESSION-003 at 2000 expected tracking:0 plan:100:120:100:120 W101@3 got tracking:0 plan:100:120:100:120 W100@3",
+        change_dispatch,
+    ),
+    (
+        "fixtures/alpaca/rows.json",
+        ["device", "sensor_coordinates"],
+        "ALPACA-001 row mismatch",
+        change_pixel,
+    ),
+    ("fixtures/rpc/idle.json", ["rpc", "idle_contract"], "RPC-001 exchange 1", change_state),
+    (
+        "fixtures/simulation/pulses.csv",
+        ["feedback", "closed_loop"],
+        "SIM-002 seed 7 cycle 35 expected 7,35,-12,-2 got 7,35,12,-2",
+        change_pulse,
+    ),
+    (
+        "fixtures/shadow/session.ndjson",
+        ["observer", "recorded_session"],
+        '"field":"requested_ms","frame":4',
+        change_shadow,
+    ),
+    (
+        "fixtures/shadow/daemon/moves.csv",
+        ["daemon", "daemon_decisions"],
+        "SHADOW-007 frame 9 request",
+        change_trial,
+    ),
+    (
+        "fixtures/desi/fork.json",
+        ["desi", "guide_star_sequence"],
+        'DESI-001 "GUIDE0_0/1" x expected',
+        change_desi,
+    ),
+)
+
+
+def main():
     if not shutil.which("cargo"):
         os.environ["PATH"] += os.pathsep + str(Path.home() / ".cargo/bin")
     with tempfile.TemporaryDirectory() as directory:
@@ -110,50 +211,9 @@ if __name__ == "__main__":
             shutil.copyfile(ROOT / file, work / file)
         for folder in ["crates", "verification/reference", "verification/fixtures"]:
             shutil.copytree(ROOT / folder, work / folder)
-        check(work, "reference/observed.json", ["hysteresis", "reproduces_reviewed_cpp_trace"],
-              "HYS-001 step 7: expected 0.13482 px", change_hysteresis)
-        check(work, "fixtures/assistant-gap/expected.json", ["assistant", "reviewed_signals"],
-              "GA-001 dec_px: expected 0.25", change_gap)
-        check(work, "fixtures/resist-switch/observed.json",
-              ["resist_switch", "reproduces_resist_switch_trace"],
-              "RS-001 switch-and-veto step 11", change_resist_switch)
+        for case in CASES:
+            check(work, *case)
 
-        check(work, "fixtures/filters/observed.csv", ["filters", "pinned_outputs"],
-              "row 11 expected 99", corrupt_correction(11))
-        check(work, "fixtures/predictive-pec/observed.csv",
-              ["predictive_pec", "pinned_predictions"],
-              "PEC step 91 expected 99", corrupt_correction(91))
 
-        check(work, "fixtures/image/observed.json", ["corpus", "dark_correction"],
-              "pedestal corrected pixel (1,0) expected 31 got 30", change_dark)
-
-        check(work, "fixtures/image/selection.json", ["corpus", "ordered_defect_maps"],
-              "aspen at 0/100", change_selection)
-
-        check(work, "fixtures/stars/observed.json", ["stars", "fork_measurements"],
-              "STAR-001 pair x expected 16.5 got 16.4", change_star)
-
-        check(work, "fixtures/calibration/axes.csv", ["axes", "reviewed_axes"],
-              "CAL-001 row 1 expected 3 got -", change_axis)
-
-        check(work, "fixtures/session/timeline.csv", ["timeline", "recorded_timeline"],
-              "SESSION-003 at 2000 expected tracking:0 plan:100:120:100:120 W101@3 got tracking:0 plan:100:120:100:120 W100@3",
-              change_dispatch)
-
-        check(work, "fixtures/alpaca/rows.json", ["device", "sensor_coordinates"],
-              "ALPACA-001 row mismatch", change_pixel)
-
-        check(work, "fixtures/rpc/idle.json", ["rpc", "idle_contract"],
-              "RPC-001 exchange 1", change_state)
-
-        check(work, "fixtures/simulation/pulses.csv", ["feedback", "closed_loop"],
-              "SIM-002 seed 7 cycle 35 expected 7,35,-12,-2 got 7,35,12,-2", change_pulse)
-
-        check(work, "fixtures/shadow/session.ndjson", ["observer", "recorded_session"],
-              '"field":"requested_ms","frame":4', change_shadow)
-
-        check(work, "fixtures/shadow/daemon/moves.csv", ["daemon", "daemon_decisions"],
-              "SHADOW-007 frame 9 request", change_trial)
-
-        check(work, "fixtures/desi/fork.json", ["desi", "guide_star_sequence"],
-              "DESI-001 \"GUIDE0_0/1\" x expected", change_desi)
+if __name__ == "__main__":
+    main()

@@ -1,15 +1,16 @@
 use crate::{mount, support::*};
 use guider_equipment::*;
 use serde_json::json;
+
 #[test]
 fn pulse_order() {
-    let (f, mut m, mut t) = mount();
     for (d, code) in [
         (Direction::West, 3),
         (Direction::South, 1),
         (Direction::East, 2),
         (Direction::North, 0),
     ] {
+        let (f, mut m, mut t) = mount();
         f.lock()
             .inject("GET ispulseguiding", json!({"Value":false}));
         f.lock().inject("GET ispulseguiding", json!({"Value":true}));
@@ -18,25 +19,37 @@ fn pulse_order() {
         assert_eq!(t.ms - start, 130);
         assert!(f.lock().calls.contains(&format!("pulse {code} 100")));
     }
+}
+
+#[test]
+fn disconnected_mount_refuses_pulses() {
+    let (_f, mut m, mut t) = mount();
     m.connect(&mut t, false).unwrap();
     assert_eq!(m.pulse(&mut t, Direction::South, 120), Reply::Refused);
 }
+
 #[test]
 fn refuse_before_moving() {
-    let (f, mut m, mut t) = mount();
     for (key, value) in [
         ("GET canpulseguide", false),
         ("GET slewing", true),
         ("GET ispulseguiding", true),
     ] {
+        let (f, mut m, mut t) = mount();
         f.lock().inject(key, json!({"Value":value}));
         assert_eq!(m.pulse(&mut t, Direction::West, 100), Reply::Refused);
+        assert!(!f.lock().calls.contains(&"PUT pulseguide".into()));
     }
-    assert_eq!(m.pulse(&mut t, Direction::West, 0), Reply::Refused);
-    t.cancel = Some(0);
-    assert_eq!(m.pulse(&mut t, Direction::West, 100), Reply::Refused);
-    assert!(!f.lock().calls.contains(&"PUT pulseguide".into()));
 }
+
+#[test]
+fn zero_duration_skips_device_queries() {
+    let (f, mut m, mut t) = mount();
+    f.lock().calls.clear();
+    assert_eq!(m.pulse(&mut t, Direction::West, 0), Reply::Refused);
+    assert!(f.lock().calls.is_empty());
+}
+
 #[test]
 fn uncertain_delivery() {
     for fault in [
@@ -56,11 +69,19 @@ fn uncertain_delivery() {
             1
         );
     }
+}
+
+#[test]
+fn stop_after_pulse_write() {
     let (f, mut m, mut t) = mount();
     t.cancel = Some(100);
     assert_eq!(m.pulse(&mut t, Direction::West, 100), Reply::Unknown);
     assert_eq!(f.lock().calls.last().unwrap(), "pulse 3 100");
-    t.cancel = None;
+}
+
+#[test]
+fn busy_status_times_out() {
+    let (f, mut m, mut t) = mount();
     f.lock()
         .inject("GET ispulseguiding", json!({"Value":false}));
     f.lock().props.insert("ispulseguiding".into(), json!(true));
@@ -68,6 +89,7 @@ fn uncertain_delivery() {
     assert_eq!(m.pulse(&mut t, Direction::West, 100), Reply::Unknown);
     assert_eq!(t.ms - start, 2110);
 }
+
 #[test]
 fn delayed_ack_and_stop_during_poll() {
     struct Delay {
@@ -110,12 +132,16 @@ fn delayed_ack_and_stop_during_poll() {
         assert_eq!(m.pulse(&mut clock, Direction::West, 100), reply);
         assert_eq!(clock.waited, waited);
     }
-    let (f, mut m, mut t) = mount();
+}
+
+#[test]
+fn interrupted_status_poll_is_unknown() {
     for fault in [
         json!({"ErrorNumber":1280}),
         json!({"ErrorNumber":1024}),
         json!({"Value":true}),
     ] {
+        let (f, mut m, mut t) = mount();
         f.lock()
             .inject("GET ispulseguiding", json!({"Value":false}));
         f.lock().inject("GET ispulseguiding", fault);

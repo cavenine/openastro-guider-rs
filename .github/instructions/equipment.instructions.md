@@ -1,5 +1,5 @@
 ---
-applyTo: "crates/guider-alpaca/**,crates/guider-equipment/**,crates/guider-session/**,crates/guider-protocol/**,crates/guider-daemon/**"
+applyTo: "crates/guider-alpaca/**,crates/guider-equipment/**,crates/guider-session/**,crates/guider-protocol/**,crates/guider-daemon/**,crates/guider-shadow/**,crates/guider-recording/**,crates/guider-simulator/**"
 ---
 # Equipment and clients
 

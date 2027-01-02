@@ -40,7 +40,7 @@ def run(binary, case):
     return {key: list(map(int, values)) for key, *values in map(str.split, out.splitlines())}
 
 
-if __name__ == "__main__":
+def main():
     cases = json.loads((CASES / "cases.json").read_text())
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
@@ -55,3 +55,7 @@ if __name__ == "__main__":
     if not expected.exists() or json.loads(expected.read_text()) != results:
         raise SystemExit(f"Review {out} against {expected}")
     print(f"Matched {len(cases)} historical images")
+
+
+if __name__ == "__main__":
+    main()

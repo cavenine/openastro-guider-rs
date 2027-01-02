@@ -1,5 +1,5 @@
 use crate::{cancel, config, events, guiding, guiding_with, image, with_request};
-use guider_session::{CaptureArea::*, Event::*, Input::*, Request::*, *};
+use guider_session::{CaptureArea::*, Direction::*, Event::*, Input::*, Request::*, *};
 
 #[test]
 fn settling_drop_preserves_time_but_loss_restarts() {
@@ -89,4 +89,105 @@ fn stale_inputs_and_selection_deadline() {
     assert_eq!(s.step(1200, Move(2, Reply::Observed)), Step::default());
     let a = s.step(4000, image(2, 0, 0));
     assert!(a.events.contains(&SettleDone(false, 0, 0)) && a.events.contains(&LoopStopped));
+}
+
+#[test]
+fn ten_failed_moves_stop() {
+    let mut s = guiding();
+    let mut id = 2;
+    for i in 1..=20 {
+        let out = s.step(id * 1000, image(id, 15, 16));
+        id += 1;
+        assert_eq!(out.request, Some(Pulse(id, East, 250)));
+        let out = s.step(
+            id * 1000,
+            Move(
+                id,
+                if i == 10 {
+                    Reply::Observed
+                } else {
+                    Reply::Unknown
+                },
+            ),
+        );
+        id += 1;
+        assert_eq!(out.events.contains(&MountFailed), i == 20);
+    }
+}
+
+#[test]
+fn reacquisition_keeps_full_frames_after_the_first_correction() {
+    let mut s = guiding_with(Config::reference());
+    assert_eq!(
+        s.step(2000, image(2, 0, 0)),
+        with_request([StarLost, Settling(false, 0)], Capture(3, 1000, Full))
+    );
+    let found = s.step(3000, image(3, 19, 16));
+    assert!(found.events.contains(&Recovered));
+    assert_eq!(found.request, Some(Pulse(4, West, 300)));
+    assert_eq!(
+        s.step(3300, Move(4, Reply::Observed)).request,
+        Some(Capture(5, 1000, Full))
+    );
+    let next = s.step(4300, image(5, 19, 16));
+    assert!(!next.events.contains(&StarLost));
+    assert_eq!(next.request, Some(Pulse(6, West, 300)));
+}
+
+#[test]
+fn dither_loss_resets_settle_hold() {
+    let mut cfg = Config::reference();
+    cfg.settle.hold_ms = 900;
+    cfg.settle.timeout_ms = 6000;
+    let mut s = guiding_with(cfg);
+    assert_eq!(s.step(1920, image(2, 16, 16)).events[0], Settling(true, 0));
+    assert_eq!(
+        s.step(2840, image(3, 16, 16)).events[0],
+        SettleDone(true, 2, 0)
+    );
+    let shift = Vec2(-1., 0.);
+    assert_eq!(
+        s.step(2840, Dither(shift, 1.)),
+        events([Dithered(shift), SettleBegin])
+    );
+    let first = s.step(3760, image(4, 16, 16));
+    assert_eq!(first.events[0], Settling(true, 0));
+    assert_eq!(first.request, Some(Pulse(5, West, 250)));
+    assert_eq!(
+        s.step(4020, Move(5, Reply::Observed)),
+        with_request(
+            [crate::correction(Vec2(1., 0.), (250, 0))],
+            Capture(6, 1000, Tracking)
+        )
+    );
+    assert_eq!(
+        s.step(4940, image(6, 0, 0)),
+        with_request([StarLost, Settling(false, 0)], Capture(7, 1000, Full))
+    );
+    let found = s.step(5860, image(7, 15, 16));
+    assert!(found.events.starts_with(&[Recovered, Settling(true, 0)]));
+    assert_eq!(found.request, Some(Capture(8, 1000, Full)));
+    let settled = s.step(6780, image(8, 15, 16));
+    assert_eq!(settled.events.first(), Some(&SettleDone(true, 4, 1)));
+    assert_eq!(settled.request, Some(Capture(9, 1000, Full)));
+}
+
+#[test]
+fn standalone_exposures_restart_after_camera_faults() {
+    let mut session = Session::new(config());
+    for (id, result, terminal) in [
+        (1, FailedCapture(1, Fault::Reconnected), CameraFailed),
+        (2, FailedCapture(2, Fault::Transient), CameraFailed),
+        (3, image(3, 16, 16), SingleFrameComplete),
+    ] {
+        let now = (id - 1) * 1000;
+        assert_eq!(
+            session.step(now, Single),
+            with_request([], Capture(id, 1000, Full))
+        );
+        assert_eq!(
+            session.step(now + 1000, result),
+            events([terminal, LoopStopped])
+        );
+    }
 }

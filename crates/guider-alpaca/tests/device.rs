@@ -77,3 +77,13 @@ fn simulator_identity() {
         serve.join().unwrap();
     }
 }
+
+#[test]
+fn failed_fake_request_keeps_the_original_call_log() {
+    let (fake, mut mount, mut time) = mount();
+    fake.lock().props.remove("canpulseguide");
+    // The fake panics on the unknown property. The diagnostic log must still be readable.
+    assert_eq!(mount.pulse(&mut time, Direction::West, 100), Reply::Refused);
+    assert_eq!(fake.lock().calls.last().unwrap(), "GET canpulseguide");
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(fake))).is_err());
+}

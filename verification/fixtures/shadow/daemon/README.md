@@ -1,10 +1,11 @@
 # SHADOW-007 · Disposable daemon observation trial
 
-Use a local Git mirror of [the pinned fork](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e) in target/fork.git, the fork's Linux build dependencies, Ninja, Python with NumPy, and a little-endian Linux x86-64 host. These commands create isolated test outputs under target. No installer or service is used.
+Use a local Git mirror of [the pinned fork](https://github.com/open-astro/openastro-guider/tree/c6a483dcfeceb6f2a3ebb637c4a261530a821b4e) in target/fork.git, the fork's Linux build dependencies including system GoogleTest, Ninja, Python with NumPy, and a little-endian Linux x86-64 host. These commands create isolated test outputs under target. No installer or service is used.
 
 ```sh
 set -e
 export PYTHONPATH="$PWD/scripts${PYTHONPATH:+:$PYTHONPATH}"
+export CARGO_NET_OFFLINE=true
 export GUIDER_CPP="$PWD/target/fork.git"
 probe=verification/fixtures/shadow/daemon
 mkdir -p target
@@ -15,7 +16,7 @@ build=$(tail -1 target/shadow-build.log)
 target/daemon-venv/bin/python "$probe/trial.py" "$build" >target/shadow-run.log 2>&1
 trial=$(head -1 target/shadow-run.log)
 python3 "$probe/inspect_trace.py" "$trial"
-SHADOW_TRIAL_DIR="$trial" cargo test --locked -p guider-shadow --test daemon -- --ignored
+SHADOW_TRIAL_DIR="$trial" python3 scripts/ignored_test.py guider-shadow daemon fresh_daemon
 ```
 
 ## What the trial measures

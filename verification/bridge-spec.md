@@ -15,15 +15,17 @@ Start each device in an empty working directory and register number 0 through `P
 
 ## Isolation and reproduction
 
-The stock test server disables discovery but binds wildcard addresses in `AlpacaHTTP/src/http/server.cpp`. Use the [CMake hook](fixtures/bridge/loopback.cmake) to link the [socket wrapper](fixtures/bridge/loopback.cpp) into just this test executable. It declines IPv6, binds IPv4 loopback on a kernel-selected port, checks the address before listening and reports the actual port. The positive CLI port is a placeholder. The launcher checks for both wrapper symbols, uses only the reported ports, and removes each process and temporary directory on exit. Never point this test at an existing service. Loopback still permits other local clients.
+The stock test server disables discovery but binds wildcard addresses in `AlpacaHTTP/src/http/server.cpp`. Use the [CMake hook](fixtures/bridge/loopback.cmake) to link the [socket wrapper](fixtures/bridge/loopback.cpp) into just this test executable. It declines IPv6, binds IPv4 loopback on a kernel-selected port, checks the address before listening and reports the actual port. The positive CLI port is a placeholder. The launcher checks for both wrapper symbols, the full revision and clean state of the [pinned checkout](reference/source.json), and its abbreviated revision embedded in the binary. This detects stale builds without proving binary provenance. The launcher uses only the reported ports, and removes each process and temporary directory on exit. Never point this test at an existing service. Loopback still permits other local clients.
 
-From the Rust repository root, use Linux, GNU-compatible linker and nm, CMake 3.20+, Ninja, C++20, pkg-config, libsystemd, libcurl and zlib development packages, Python 3 and the cached Rust dependencies. Use an installed nlohmann_json package or set `NLOHMANN_JSON_SOURCE` to a local source directory for 3.11.3. Start with a fresh build directory. This Bash recipe keeps downloads disabled and uses the sibling read-only.
+From the Rust repository root, use Linux, GNU-compatible linker, binutils (nm and strings), CMake 3.20+, Ninja, C++20, pkg-config, libsystemd, libcurl and zlib development packages, Python 3 and the cached Rust dependencies. Use an installed nlohmann_json package or set `NLOHMANN_JSON_SOURCE` to a local source directory for 3.11.3. Start with a fresh build directory. This Bash recipe keeps downloads disabled and uses the checkout read-only. Set `GUIDER_BRIDGE` to override the default sibling.
 
 ```bash
 set -eu
-test "$(git -C ../AlpacaBridge rev-parse HEAD)" = 8bb8624dea5be85e68c00bd93c898184d7f650ef
-test -z "$(git -C ../AlpacaBridge status --porcelain)"
-cmake -S ../AlpacaBridge/AlpacaHTTP -B target/bridge-probe -G Ninja \
+export PYTHONPATH="$PWD/scripts${PYTHONPATH:+:$PYTHONPATH}"
+repo=$(python3 -c 'from oracle import checkout; print(checkout("bridge").path)')
+test "$(git -C "$repo" rev-parse HEAD)" = "$(python3 -c 'from oracle import PINS; print(PINS["bridge"]["revision"])')"
+test -z "$(git --no-optional-locks -C "$repo" status --porcelain)"
+cmake -S "$repo/AlpacaHTTP" -B target/bridge-probe -G Ninja \
   -DCMAKE_PROJECT_INCLUDE="$PWD/verification/fixtures/bridge/loopback.cmake" \
   -DALPACACORE_ENABLE_ALL_VENDORS=OFF -DALPACACORE_ENABLE_REMOTEALPACA=ON \
   -DALPACACORE_BUILD_TESTS=OFF -DALPACAHTTP_BUILD_TESTS=ON \
@@ -43,7 +45,7 @@ With the same pinned source and CMake configuration, build the second target and
 
 ```sh
 cmake --build target/bridge-probe --target alpha_server --parallel 4
-python3 -B verification/fixtures/bridge/alpha.py --check
+PYTHONPATH=scripts python3 -B verification/fixtures/bridge/alpha.py --check
 ```
 
 The [CMake hook](fixtures/bridge/loopback.cmake) stages a private copy of the test factories, changes the fake sensor to 33 × 33 and places a single 2500-count pixel at (16, 16) on a zero background. The fake logs direction and duration after accepting a pulse. The original production Bridge code and original test target stay unchanged. The [launcher](fixtures/bridge/alpha.py) checks all pixels of two 200 ms exposures and two accepted requests in order, East 120 ms then West 121 ms. The original 8 × 6 target failed at the first exposure as expected. This static scene cannot verify mount response.

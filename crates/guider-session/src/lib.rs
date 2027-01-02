@@ -104,7 +104,6 @@ pub enum Event {
     /// Emitted only after observing completion of the dispatched axes.
     /// A zero move completes immediately. This is not a measure of sky motion.
     Correction(Vec2, Plan),
-    StepDone(Reply),
     CameraFailed,
     MountFailed,
 }
@@ -137,11 +136,16 @@ pub struct Step {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+enum Axis {
+    Ra,
+    Dec,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Pending {
     Capture,
     Walk,
-    Ra(Vec2, Plan),
-    Dec(Vec2, Plan),
+    Guide { axis: Axis, delta: Vec2, plan: Plan },
 }
 
 struct CalibrationState {
@@ -294,7 +298,11 @@ impl Session {
     }
 
     fn cancel_deferred_dec(&mut self) {
-        if let Some(Pending::Ra(_, plan)) = &mut self.pending
+        if let Some(Pending::Guide {
+            axis: Axis::Ra,
+            plan,
+            ..
+        }) = &mut self.pending
             && plan.limited.1 != 0
         {
             // A suppressed pulse was never dispatched or limited by equipment.
@@ -362,11 +370,11 @@ impl Session {
                     walk.reply = reply;
                 }
             }
-            Some(Pending::Ra(delta, plan)) | Some(Pending::Dec(delta, plan)) => {
-                let ra = matches!(self.pending.take(), Some(Pending::Ra(..)));
+            Some(Pending::Guide { axis, delta, plan }) => {
+                self.pending = None;
                 if reply == Reply::Observed {
                     if let Mode::Guiding(g) = &mut self.mode
-                        && ra
+                        && axis == Axis::Ra
                         && plan.limited.1 != 0
                     {
                         g.direction(self.config.policy.mode, plan.limited.1);
@@ -375,7 +383,6 @@ impl Session {
                     }
                     out.events.push(Correction(delta, plan));
                 }
-                out.events.push(StepDone(reply));
                 if let Mode::Guiding(g) = &mut self.mode
                     && g.failed_move(reply)
                 {
@@ -512,7 +519,11 @@ impl Session {
             self.pulse(
                 if ra > 0 { West } else { East },
                 ra.unsigned_abs(),
-                Pending::Ra(mount, plan),
+                Pending::Guide {
+                    axis: Axis::Ra,
+                    delta: mount,
+                    plan,
+                },
                 out,
             );
         } else if dec != 0 {
@@ -527,7 +538,11 @@ impl Session {
         self.pulse(
             if dec > 0 { South } else { North },
             dec.unsigned_abs(),
-            Pending::Dec(delta, plan),
+            Pending::Guide {
+                axis: Axis::Dec,
+                delta,
+                plan,
+            },
             out,
         );
     }

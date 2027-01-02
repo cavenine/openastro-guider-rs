@@ -14,8 +14,12 @@ def capture(build):
                                    text=True, timeout=5)
 
 
-if __name__ == "__main__":
+def main():
     with tempfile.TemporaryDirectory() as directory:
         actual = capture(Path(directory))
     compare((HERE / "observed.txt").read_text(), actual)
     print("SESSION-001 reproduced five centroids and one lost frame")
+
+
+if __name__ == "__main__":
+    main()

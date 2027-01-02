@@ -6,7 +6,7 @@ import struct
 import subprocess
 import tempfile
 
-from oracle import REF, ROOT, compile_cpp, pinned
+from oracle import REF, ROOT, compile_cpp, export, pinned
 
 CASES = ROOT / "verification/fixtures/stars"
 
@@ -58,9 +58,8 @@ def images():
 
 
 def build(tmp):
-    for filename in ["star_find_core.cpp", "star_find_core.h"]:
-        (tmp / filename).write_bytes(pinned("fork", "src/" + filename))
-    return compile_cpp(tmp / "star", REF / "stars.cpp", tmp / "star_find_core.cpp", includes=[tmp])
+    sources = export("fork", tmp, ["src/star_find_core.cpp", "src/star_find_core.h"])
+    return compile_cpp(tmp / "star", REF / "stars.cpp", *sources, includes=[tmp])
 
 
 def capture(tmp):
@@ -75,7 +74,7 @@ def capture(tmp):
     return cases
 
 
-if __name__ == "__main__":
+def main():
     with tempfile.TemporaryDirectory() as folder:
         cases = capture(Path(folder))
     report = ROOT / "verification/reports/stars.json"
@@ -85,3 +84,7 @@ if __name__ == "__main__":
     if not saved.exists() or json.loads(saved.read_text()) != cases:
         raise SystemExit(f"Review {report} against {saved}")
     print(f"Matched {len(cases)} pinned star cases")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,18 +1,18 @@
 pub mod harness;
 use guider_daemon::DATA_PORT_OFFSET;
 use guider_daemon::http::{Images, serve};
-use guider_session::Frame;
+use guider_session::{Config, Frame};
 use harness::{Daemon, command, connect, event};
 use std::{
     io::{Read, Write},
-    net::{SocketAddr, TcpStream},
+    net::SocketAddr,
     sync::Arc,
     time::Duration,
 };
 use tokio::net::TcpListener;
 
 fn get(port: u16, request: &str, status: u16) -> (String, Vec<u8>) {
-    let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut c = connect(([127, 0, 0, 1], port).into()).into_inner();
     c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
     c.write_all(request.as_bytes()).unwrap();
     c.write_all(b"\r\nHost: localhost\r\n\r\n").unwrap();
@@ -41,8 +41,9 @@ fn replay() -> (Daemon, SocketAddr, u16) {
 }
 
 fn capture(daemon: &mut Daemon, elapsed_ms: u64) {
-    let mut pixels = vec!["0"; 1089];
-    pixels[17 * 33 + 15] = "65535";
+    let (w, h) = Config::REFERENCE_SIZE;
+    let mut pixels = vec!["0"; w * h];
+    pixels[17 * w + 15] = "65535";
     pixels[5] = "32768";
     daemon.send(&format!("{elapsed_ms} {}", pixels.join(" ")));
     assert_eq!(daemon.decision()["elapsed_ms"], elapsed_ms);
@@ -55,14 +56,14 @@ fn no_capture_or_unsupported_path() {
     get(port, FITS, 404);
     get(port, "POST /api/frame.jpg HTTP/1.1", 404);
     get(port, "GET /api/capture/%2e%2e%2fsecret HTTP/1.1", 404);
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
 fn malformed_and_truncated_requests() {
     let (daemon, _, port) = replay();
     get(port, "NOT HTTP", 400);
-    let mut partial = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut partial = connect(([127, 0, 0, 1], port).into()).into_inner();
     partial
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
@@ -72,7 +73,7 @@ fn malformed_and_truncated_requests() {
     partial.read_to_string(&mut refusal).unwrap();
     assert!(refusal.starts_with("HTTP/1.1 400"));
 
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
@@ -88,7 +89,7 @@ fn preview_cache_expires_on_next_capture() {
 
     capture(&mut daemon, 2000);
     assert!(get(port, CACHED, 200).0.contains("ETag: \"f2\""));
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
@@ -104,23 +105,23 @@ fn fits_preserves_unsigned_counts_until_replaced() {
 
     capture(&mut daemon, 2000);
     get(port, FITS, 404);
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
 fn saturated_data_port_keeps_rpc_responsive() {
     let (daemon, addr, port) = replay();
     let blocked: Vec<_> = (0..16)
-        .map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap())
+        .map(|_| connect(([127, 0, 0, 1], port).into()).into_inner())
         .collect();
-    let mut extra = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut extra = connect(([127, 0, 0, 1], port).into()).into_inner();
     extra
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
     assert_eq!(extra.read(&mut [0]).unwrap(), 0);
     event(&mut connect(addr), "Version");
     drop(blocked);
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 async fn serve_frame(path: &str, images: &Arc<Images>, status: u16) -> Vec<u8> {
@@ -128,9 +129,13 @@ async fn serve_frame(path: &str, images: &Arc<Images>, status: u16) -> Vec<u8> {
     let port = listener.local_addr().unwrap().port();
     let request = format!("GET {path} HTTP/1.1");
     let client = tokio::task::spawn_blocking(move || get(port, &request, status));
-    let (socket, _) = listener.accept().await.unwrap();
-    serve(socket, images.clone()).await.unwrap();
-    client.await.unwrap().1
+    tokio::time::timeout(harness::DEADLINE, async {
+        let (socket, _) = listener.accept().await.unwrap();
+        serve(socket, images.clone()).await.unwrap();
+        client.await.unwrap().1
+    })
+    .await
+    .expect("HTTP frame deadline")
 }
 
 #[tokio::test(flavor = "current_thread")]

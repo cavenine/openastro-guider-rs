@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from oracle import ROOT
+from oracle import ROOT, require_assertions
 
 PY = sys.executable
 
@@ -33,7 +33,7 @@ ROUTINE = (
 )
 
 ORACLES = {
-    "phase2": Oracle((PY, "scripts/phase2_reference.py"), "historical fork, clang++, Eigen3"),
+    "phase2": Oracle((PY, "scripts/phase2_reference.py"), "historical fork, clang++ or CXX, Eigen3"),
     "image": Oracle((PY, "scripts/image_reference.py"), "historical fork"),
     "star": Oracle((PY, "scripts/star_reference.py"), "current pinned fork"),
     "calibration": Oracle((PY, "scripts/calibration_reference.py"), "current pinned fork"),
@@ -46,8 +46,11 @@ ORACLES = {
     "migration": Oracle((PY, "verification/fixtures/migration/check.py"), "NumPy, Astropy"),
     "shadow": Oracle((PY, "verification/fixtures/shadow/check.py"), "fork, x86_64 Linux musl, cc, libseccomp"),
     "desi": Oracle((PY, "scripts/desi.py"), "NumPy, Astropy, DESI and C++ sources or --fetch"),
+    "long-pec": Oracle((PY, "scripts/ignored_test.py", "guider-algorithms", "long_pec",
+                        "changing_worm_period_with_feedback", "--release"),
+                       "three long simulated PEC sequences", manual=True),
     "samples": Oracle((PY, "scripts/image_samples.py"), "Zenodo CCD archives or --fetch", manual=True),
-    "bridge": Oracle((PY, "verification/fixtures/bridge/run.py"), "isolated Bridge fake server", manual=True),
+    "bridge": Oracle((PY, "verification/fixtures/bridge/run.py"), "clean pinned Bridge checkout and isolated fake server", manual=True),
     "package": Oracle((PY, "verification/fixtures/package/check.py"), "temporary services, see package/README.md",
                       setup=(("bash", "scripts/package_trial.sh"),), manual=True),
 }
@@ -97,8 +100,7 @@ def main():
         for name, step in ORACLES.items():
             describe(name, step)
         return
-    if not __debug__:
-        raise SystemExit("Verification requires Python assertions")
+    require_assertions()
     env = dict(os.environ, GUIDER_FETCH=str(int(args.fetch)), GIT_NO_LAZY_FETCH="1")
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT / "scripts"), env.get("PYTHONPATH"))))
     if not args.fetch:

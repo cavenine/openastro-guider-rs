@@ -1,10 +1,8 @@
+#[path = "../../guider-daemon/tests/harness/process.rs"]
+pub mod process;
 use guider_session::{Config, Direction::*, Event, Frame, Input, Reply, Request, Session};
 use guider_simulator::Mount;
-use std::{
-    io::{BufRead, BufReader, Write},
-    process::{Command, Stdio},
-    time::Instant,
-};
+use std::{fmt::Write, process::Command, time::Instant};
 
 const SEEDS: [u32; 8] = [7, 11, 43, 97, 313, 1009, 2026, 65537];
 
@@ -93,23 +91,16 @@ fn rust(seed: u32) -> Vec<Row> {
 }
 
 fn reference(seed: u32) -> Vec<Row> {
-    let mut child = Command::new(std::env::var_os("SIM_REFERENCE").unwrap())
-        .arg("--simulation")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut reader = BufReader::new(child.stdout.take().unwrap());
-    let mut input = std::io::BufWriter::new(child.stdin.take().unwrap());
+    let mut child = process::Lines::launch(
+        Command::new(std::env::var_os("SIM_REFERENCE").unwrap()).arg("--simulation"),
+    );
     let rows = trajectory(seed, |k, pixels| {
-        write!(input, "{k}").unwrap();
+        let mut input = k.to_string();
         for p in pixels {
             write!(input, " {p}").unwrap();
         }
-        writeln!(input).unwrap();
-        input.flush().unwrap();
-        let mut reply = String::new();
-        reader.read_line(&mut reply).unwrap();
+        child.send(&input);
+        let reply = child.read("simulation decision");
         let values: Vec<_> = reply.split_whitespace().collect();
         assert_eq!(values.len(), 7, "C++ cycle {k} {reply}");
         assert_eq!(values[0], k.to_string());
@@ -120,7 +111,7 @@ fn reference(seed: u32) -> Vec<Row> {
             runtime_ns: values[6].parse().unwrap(),
         }
     });
-    assert!(child.wait().unwrap().success());
+    assert!(child.finish().success());
     rows
 }
 

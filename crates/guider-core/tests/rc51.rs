@@ -99,32 +99,29 @@ impl PulseTrace {
     }
 }
 
-#[test]
-#[ignore = "run scripts/check.py --only rc51 to supply the pinned log"]
-fn historical_sessions() {
+enum Entry<'a> {
+    Begin,
+    Enabled(bool),
+    DitherEnd,
+    Frame {
+        at: usize,
+        fields: Vec<&'a str>,
+        raw: Vec2,
+        guide: Vec2,
+        recenter: bool,
+    },
+}
+
+fn replay(mut visit: impl FnMut(Entry<'_>)) -> usize {
     let log = std::fs::read_to_string(std::env::var_os("RC51_LOG").unwrap()).unwrap();
-    let mut trace = ControllerTrace {
-        control: Profile::RedCat.build(),
-        history: vec![],
-        thresholds: vec![],
-    };
-    let mut pulses = PulseTrace {
-        axes: Axes::new(0., 1.57, 0.001196, 0.001067).unwrap(),
-        enabled: true,
-        changed: false,
-        missing: vec![],
-        pending: vec![],
-    };
     let mut dither = None;
     let (mut sessions, mut rows, mut recoveries) = (0, 0, 0);
     let mut previous = 0.;
     for (index, line) in log.lines().enumerate() {
         let at = index + 1;
         if line.starts_with("Guiding Begins") {
-            trace.reset();
+            visit(Entry::Begin);
             sessions += 1;
-            pulses.enabled = true;
-            pulses.changed = false;
             dither = None;
             previous = 0.;
         }
@@ -136,11 +133,7 @@ fn historical_sessions() {
             dither = Some((values.next().unwrap(), values.next().unwrap(), 0));
         }
         if line.contains("MountGuidingEnabled = ") {
-            pulses.enabled = line.ends_with("true");
-            pulses.changed = true;
-            if pulses.enabled {
-                trace.reset();
-            }
+            visit(Entry::Enabled(line.ends_with("true")));
         }
         if !line.contains(",\"Mount\",") {
             continue;
@@ -159,27 +152,48 @@ fn historical_sessions() {
                 && (raw.0.abs() - ra.abs()).abs() <= 0.0015
                 && (raw.1.abs() - dec.abs()).abs() <= 0.0015;
             if recenter || n == 1 {
-                trace.reset();
+                visit(Entry::DitherEnd);
                 dither = None;
             } else {
                 dither = Some((ra, dec, 1));
             }
         }
-        if recenter {
-            recoveries += 1;
-        } else {
-            trace.compare(at, raw, guide);
-        }
-        pulses.compare(at, &fields, guide, recenter);
+        recoveries += usize::from(recenter);
+        visit(Entry::Frame {
+            at,
+            fields,
+            raw,
+            guide,
+            recenter,
+        });
     }
-    let thresholds = trace.thresholds;
-    let PulseTrace {
-        missing, pending, ..
-    } = pulses;
-    let (ambiguous, unsent, switched) = (thresholds.len(), missing.len(), pending.len());
     assert_eq!((sessions, rows), (5, 1357));
-    assert!(ambiguous * 100 < rows);
     assert_eq!(recoveries, 16);
+    println!("{sessions} sessions {rows} rows {recoveries} recenter");
+    rows
+}
+
+#[test]
+#[ignore = "run scripts/check.py --only rc51 to supply the pinned log"]
+fn historical_controllers() {
+    let mut trace = ControllerTrace {
+        control: Profile::RedCat.build(),
+        history: vec![],
+        thresholds: vec![],
+    };
+    let rows = replay(|entry| match entry {
+        Entry::Begin | Entry::Enabled(true) | Entry::DitherEnd => trace.reset(),
+        Entry::Frame {
+            at,
+            raw,
+            guide,
+            recenter: false,
+            ..
+        } => trace.compare(at, raw, guide),
+        _ => {}
+    });
+    let thresholds = trace.thresholds;
+    assert!(thresholds.len() * 100 < rows);
     assert_eq!(
         thresholds,
         [
@@ -190,6 +204,40 @@ fn historical_sessions() {
             (1514, false, true)
         ]
     );
+    println!("{} ambiguous", thresholds.len());
+}
+
+#[test]
+#[ignore = "run scripts/check.py --only rc51 to supply the pinned log"]
+fn historical_pulses() {
+    let mut pulses = PulseTrace {
+        axes: Axes::new(0., 1.57, 0.001196, 0.001067).unwrap(),
+        enabled: true,
+        changed: false,
+        missing: vec![],
+        pending: vec![],
+    };
+    replay(|entry| match entry {
+        Entry::Begin => {
+            pulses.enabled = true;
+            pulses.changed = false;
+        }
+        Entry::Enabled(on) => {
+            pulses.enabled = on;
+            pulses.changed = true;
+        }
+        Entry::DitherEnd => {}
+        Entry::Frame {
+            at,
+            fields,
+            guide,
+            recenter,
+            ..
+        } => pulses.compare(at, &fields, guide, recenter),
+    });
+    let PulseTrace {
+        missing, pending, ..
+    } = pulses;
     assert_eq!(
         missing,
         [
@@ -203,7 +251,5 @@ fn historical_sessions() {
         ]
     );
     assert_eq!(pending, [(1494, 9, -120)]);
-    println!(
-        "{sessions} sessions {rows} rows {recoveries} recenter {ambiguous} ambiguous {unsent} unsent {switched} in flight"
-    );
+    println!("{} unsent {} in flight", missing.len(), pending.len());
 }

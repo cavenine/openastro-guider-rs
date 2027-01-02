@@ -1,17 +1,15 @@
 """Pinned session kernel shared by session, simulation and shadow checks."""
 import math
 
-from oracle import REF, compile_cpp, pinned
+from oracle import REF, compile_cpp, export
 
 
 def compile_reference(build):
-    sources = []
-    for name in ("star_find_core", "calibration_transform", "guide_move_plan"):
-        for ext in ("h", "cpp"):
-            path = build / f"{name}.{ext}"
-            path.write_bytes(pinned("fork", "src/" + path.name))
-        sources.append(build / f"{name}.cpp")
-    (build / "guide_algorithm_identity.cpp").write_bytes(pinned("fork", "src/guide_algorithm_identity.cpp"))
+    names = [f"src/{kernel}.{ext}" for kernel in ("star_find_core", "calibration_transform", "guide_move_plan")
+             for ext in ("h", "cpp")]
+    sources = export("fork", build, names)
+    # session.cpp includes this source directly.
+    export("fork", build, ["src/guide_algorithm_identity.cpp"])
     return compile_cpp(build / "session", REF / "session.cpp", *sources, includes=[build, REF])
 
 

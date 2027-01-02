@@ -1,5 +1,5 @@
 ---
-applyTo: "verification/**,crates/guider-algorithms/**,crates/guider-calibration/**,crates/guider-stars/**,crates/guider-simulator/**"
+applyTo: "verification/**,crates/guider-algorithms/**,crates/guider-calibration/**,crates/guider-core/**,crates/guider-image/**,crates/guider-stars/**,crates/guider-simulator/**"
 ---
 # When to recommend a stronger research agent
 

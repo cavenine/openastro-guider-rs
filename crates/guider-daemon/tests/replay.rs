@@ -26,7 +26,7 @@ fn unobserved_replay_follows_the_reference_schedule() {
     for expected in decisions {
         assert_eq!(daemon.decision(), expected);
     }
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn listener_reconnect_does_not_change_scheduling() {
     ] {
         event(&mut reader, name);
     }
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn malformed_frames_fail() {
     ] {
         let (mut daemon, _) = Daemon::launch(command(&["--replay"]));
         daemon.send(input);
-        assert!(!daemon.finish());
+        harness::rejected(daemon.finish());
     }
 }
 
@@ -107,7 +107,7 @@ fn replay_events() -> Vec<Value> {
     event(&mut peer, "Version");
     event(&mut peer, "AppState");
     daemon.send(FRAMES.trim_end());
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
     peer.lines()
         .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
         .collect()
@@ -165,7 +165,7 @@ fn guide_log_retains_signs_and_excludes_drops() {
     };
     let (mut daemon, _) = Daemon::launch(with_log());
     daemon.send(FRAMES.trim_end());
-    assert!(daemon.finish());
+    assert!(daemon.finish().success());
     let log = std::fs::read_to_string(&path).unwrap();
     harness::fails(&mut with_log());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), log);

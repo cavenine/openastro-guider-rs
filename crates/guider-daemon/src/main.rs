@@ -47,16 +47,6 @@ async fn bind_ports(ports: &[u16]) -> io::Result<(TcpListener, TcpListener)> {
     Err(last)
 }
 
-#[tokio::test]
-async fn skip_unavailable_port_pairs() {
-    let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let data = busy.local_addr().unwrap().port();
-    let base = data - DATA_PORT_OFFSET;
-    assert!(bind_pair(base).await.is_err());
-    let (rpc, _) = bind_ports(&[base, 0, 0, 0]).await.unwrap();
-    assert_ne!(rpc.local_addr().unwrap().port(), base);
-}
-
 #[derive(PartialEq)]
 enum Mode {
     Idle,
@@ -172,13 +162,18 @@ async fn send(socket: &mut TcpStream, value: Value) -> io::Result<()> {
     .await?
 }
 
-type Control = Target<Arc<Mutex<Setup>>, bridge::Handle>;
+#[derive(Clone)]
+enum Control {
+    ReadOnly,
+    Simulator(Arc<Mutex<Setup>>),
+    Bridge(bridge::Handle),
+}
 
 async fn reply(control: &Control, view: &Snapshot, line: &[u8]) -> io::Result<Option<Value>> {
     Ok(match control {
         Control::ReadOnly => Target::ReadOnly.dispatch(view, line),
         Control::Simulator(setup) => {
-            Target::Simulator(&mut *setup.lock().unwrap()).dispatch(view, line)
+            Target::Simulator(&mut setup.lock().unwrap()).dispatch(view, line)
         }
         Control::Bridge(handle) => return handle.call(line).await,
     })
@@ -237,46 +232,68 @@ async fn client(
         }
     }
 }
-#[test]
-fn default_port() {
-    assert_eq!(port(&[]).unwrap(), 4400)
-}
-#[tokio::test]
-async fn lagged_client_releases_socket() {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let peer = TcpStream::connect(listener.local_addr().unwrap())
-        .await
-        .unwrap();
-    let (stream, _) = listener.accept().await.unwrap();
-    let hub = Arc::new(Hub::new("test".into()));
-    let (view, updates) = hub.subscribe();
-    let task = tokio::spawn(client(
-        stream,
-        hub.host.clone(),
-        view,
-        updates,
-        Control::ReadOnly,
-    ));
-    let mut lines = BufReader::new(peer).lines();
-    for expected in ["Version", "AppState"] {
-        let line = lines.next_line().await.unwrap().unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(&line).unwrap()["Event"],
-            expected
-        );
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Arc, Control, DATA_PORT_OFFSET, Hub, Snapshot, TcpListener, TcpStream, Value, bind_pair,
+        bind_ports, client, port,
+    };
+    #[tokio::test]
+    async fn skip_unavailable_port_pairs() {
+        let busy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let data = busy.local_addr().unwrap().port();
+        let base = data - DATA_PORT_OFFSET;
+        assert!(bind_pair(base).await.is_err());
+        let (rpc, _) = bind_ports(&[base, 0, 0, 0]).await.unwrap();
+        assert_ne!(rpc.local_addr().unwrap().port(), base);
     }
-    // Do not yield. Even an infinitely slow consumer cannot hold up the producer.
-    for _ in 0..33 {
-        hub.publish(
-            Snapshot::default(),
-            vec![serde_json::json!({"Event":"AppState"})],
-        );
+
+    #[test]
+    fn default_port() {
+        assert_eq!(port(&[]).unwrap(), 4400)
     }
-    tokio::time::timeout(std::time::Duration::from_secs(1), task)
+    #[tokio::test]
+    async fn lagged_client_releases_socket() {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let peer = TcpStream::connect(listener.local_addr().unwrap())
+                .await
+                .unwrap();
+            let (stream, _) = listener.accept().await.unwrap();
+            let hub = Arc::new(Hub::new("test".into()));
+            let (view, updates) = hub.subscribe();
+            let task = tokio::spawn(client(
+                stream,
+                hub.host.clone(),
+                view,
+                updates,
+                Control::ReadOnly,
+            ));
+            let mut lines = BufReader::new(peer).lines();
+            for expected in ["Version", "AppState"] {
+                let line = lines.next_line().await.unwrap().unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap()["Event"],
+                    expected
+                );
+            }
+            // Do not yield. Even an infinitely slow consumer cannot hold up the producer.
+            for _ in 0..33 {
+                hub.publish(
+                    Snapshot::default(),
+                    vec![serde_json::json!({"Event":"AppState"})],
+                );
+            }
+            tokio::time::timeout(std::time::Duration::from_secs(1), task)
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            assert!(lines.next_line().await.unwrap().is_none());
+        })
         .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert!(lines.next_line().await.unwrap().is_none());
+        .expect("lagged client did not release socket");
+    }
 }

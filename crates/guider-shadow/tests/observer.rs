@@ -1,20 +1,18 @@
+#[path = "../../guider-daemon/tests/harness/process.rs"]
+pub mod process;
 use serde_json::{Value, json};
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-};
+use std::process::Command;
 
 const CASE: &str = include_str!("../../../verification/fixtures/shadow/session.ndjson");
 fn check(data: &[u8], status: &str) -> Value {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_guider-shadow"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let _ = child.stdin.take().unwrap().write_all(data);
-    let out = child.wait_with_output().unwrap();
-    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(out.status.success(), status == "match", "{result}");
+    let (exit, stdout) = process::output(
+        &mut Command::new(env!("CARGO_BIN_EXE_guider-shadow")),
+        data,
+        process::DEADLINE,
+    )
+    .expect("observer timed out");
+    let result: Value = serde_json::from_slice(&stdout).unwrap();
+    assert_eq!(exit.code(), Some(i32::from(status != "match")), "{result}");
     assert_eq!(result["status"], status, "{result}");
     assert!(!result.to_string().contains("pixels"));
     result

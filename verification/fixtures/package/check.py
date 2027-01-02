@@ -1,26 +1,18 @@
 """Extract both trial packages and exercise a reversible switch on one port."""
 import json
-import os
-from pathlib import Path
 import shutil
 import socket
 import subprocess as sp
-from oracle import compile_c
 import tempfile
 import time
+from pathlib import Path
+
+from oracle import ROOT, compile_c, require_assertions
+from reference_build import build_fork, fork_sources
+from trial_ports import RPC_BASE, port_pair
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 TARGET = ROOT / "target"
-LEGACY = TARGET / "p8legacy/build/phd2.bin"
-
-
-def available():
-    with socket.socket() as first, socket.socket() as second:
-        first.bind(("127.0.0.1", 0))
-        port = first.getsockname()[1]
-        second.bind(("127.0.0.1", port + 3680))
-        return port
 
 
 def probe(port, process=None):
@@ -45,10 +37,10 @@ def probe(port, process=None):
         return version["PHDVersion"], version.get("PHDSubver")
 
 
-def legacy(home, port):
+def legacy(binary, home, port):
     env = dict(HOME=str(home), XDG_CONFIG_HOME=str(home), XDG_DATA_HOME=str(home),
                TMPDIR=str(home), LD_PRELOAD=str(home / "local.so"), PATH="/usr/bin:/bin")
-    with sp.Popen([LEGACY, "-i", str(port - 4399)], cwd=home, env=env,
+    with sp.Popen([binary, "-i", str(port - RPC_BASE)], cwd=home, env=env,
                   stdout=sp.DEVNULL) as child:
         try:
             return probe(port, child)
@@ -72,7 +64,7 @@ def trial(home, port, arch, prefix):
     staged = root / unit
     staged.write_text(definition.replace(command, str(binary)))
     sp.check_call(["systemd-analyze", "verify", staged])
-    name = f"guider-trial-{home.name}-{arch}"
+    name = f"guider-trial-{home.parent.name}-{arch}"
     args = [*prefix, binary]
     sp.check_call(["systemd-run", "--user", "--collect", "--unit", name,
                    "-p", "KillSignal=SIGINT", "-p", "NoNewPrivileges=yes",
@@ -96,17 +88,25 @@ def trial(home, port, arch, prefix):
     return rows
 
 
-if __name__ == "__main__":
+def main():
+    require_assertions()
     qemu = shutil.which("qemu-aarch64") or TARGET / "phase8-tools/qemu/usr/bin/qemu-aarch64"
-    with tempfile.TemporaryDirectory() as temp:
-        home = Path(temp)
-        port = available()
-        compile_c(home / "local.so", HERE / "local.c", flags=["-shared", "-fPIC"], libs=["-ldl"])
-        before = legacy(home, port)
+    with tempfile.TemporaryDirectory(dir=TARGET) as temp:
+        base = Path(temp)
+        binary = build_fork(fork_sources(base))
+        home = base / "home"
+        home.mkdir()
+        with port_pair() as port:
+            compile_c(home / "local.so", HERE / "local.c", flags=["-shared", "-fPIC"], libs=["-ldl"])
+        before = legacy(binary, home, port)
         assert before[0] == "3.2.0" and before[1] != "rs", before
         print("reference", before)
         native = trial(home, port, "amd64", [])
         emulated = trial(home, port, "arm64", [qemu])
         assert native == emulated
-        assert legacy(home, port) == before
+        assert legacy(binary, home, port) == before
         print("Matching replay and successful C++ rollback")
+
+
+if __name__ == "__main__":
+    main()

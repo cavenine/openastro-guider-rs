@@ -38,6 +38,15 @@ fn correction(offset: Vec2, issued: (i32, i32)) -> Event {
     )
 }
 
+fn calibrating(cfg: Config) -> Session {
+    let mut session = Session::new(cfg);
+    assert_eq!(
+        session.step(0, Recalibrate(Calibration::default())),
+        with_request([CalibrationStarted], Capture(1, cfg.exposure_ms, Full))
+    );
+    session
+}
+
 fn guiding() -> Session {
     guiding_with(config())
 }

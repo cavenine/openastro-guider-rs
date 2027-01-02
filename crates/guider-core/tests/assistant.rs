@@ -1,7 +1,9 @@
+#[path = "../../guider-daemon/tests/harness/process.rs"]
+pub mod process;
 use guider_core::assistant::{Sample, recommend};
 use serde_json::{Value, json};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 use std::{env, thread};
 
 fn case() -> Value {
@@ -65,27 +67,19 @@ fn compare(actual: &Value, reference: &Value) -> Result<(), Failure> {
 
 // Run the calculation in a killable process even under plain cargo test.
 fn bounded(mode: &str, reference: &Value) -> Result<(), Failure> {
-    let mut child = Command::new(env::current_exe().unwrap())
-        .args(["--ignored", "--exact", "assistant_worker", "--nocapture"])
-        .env("GA_001_CHILD", mode)
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
     let limit = Duration::from_secs(case()["watchdog_s"].as_u64().unwrap());
-    let start = Instant::now();
-    while child.try_wait().unwrap().is_none() {
-        if start.elapsed() >= limit {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            return Err(Failure::Timeout);
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-    let output = child.wait_with_output().unwrap();
-    if !output.status.success() {
+    let (status, stdout) = process::output(
+        Command::new(env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "assistant_worker", "--nocapture"])
+            .env("GA_001_CHILD", mode),
+        &[],
+        limit,
+    )
+    .ok_or(Failure::Timeout)?;
+    if !status.success() {
         return Err(Failure::Crash);
     }
-    let text = String::from_utf8(output.stdout).unwrap();
+    let text = String::from_utf8(stdout).unwrap();
     let line = text
         .lines()
         .find_map(|s| s.strip_prefix("GA-001 "))

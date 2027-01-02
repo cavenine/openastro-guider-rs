@@ -2,23 +2,42 @@ use crate::{config, correction, events, guiding, guiding_with, image, with_reque
 use guider_session::{CaptureArea::*, Direction::*, Event::*, Input::*, Request::*, *};
 
 #[test]
-fn serial_axes() {
+fn unconfirmed_ra_suppresses_dec_and_delivery() {
+    for result in [Reply::Refused, Reply::Unknown] {
+        let mut s = guiding();
+        assert_eq!(
+            s.step(2000, image(2, 17, 17)).request,
+            Some(Pulse(3, West, 250))
+        );
+        assert_eq!(
+            s.step(2250, Move(3, result)),
+            with_request([], Capture(4, 1000, Tracking))
+        );
+        assert_eq!(s.step(2300, Move(3, Reply::Observed)), Step::default());
+    }
+}
+
+#[test]
+fn serial_axes_report_correction_only_after_both_are_observed() {
     for result in [Reply::Observed, Reply::Refused, Reply::Unknown] {
         let mut s = guiding();
-        s.step(2000, image(2, 17, 17));
-        let a = s.step(2250, Move(3, result));
-        if result == Reply::Observed {
-            assert_eq!(a, with_request([], Pulse(4, South, 200)));
-            assert_eq!(
-                s.step(2450, Move(4, Reply::Refused)),
-                with_request([StepDone(Reply::Refused)], Capture(5, 1000, Tracking))
-            );
+        assert_eq!(
+            s.step(2000, image(2, 17, 17)).request,
+            Some(Pulse(3, West, 250))
+        );
+        assert_eq!(
+            s.step(2250, Move(3, Reply::Observed)),
+            with_request([], Pulse(4, South, 200))
+        );
+        let expected = if result == Reply::Observed {
+            vec![correction(Vec2(1., 1.), (250, 200))]
         } else {
-            assert_eq!(
-                a,
-                with_request([StepDone(result)], Capture(4, 1000, Tracking))
-            );
-        }
+            vec![]
+        };
+        assert_eq!(
+            s.step(2450, Move(4, result)),
+            with_request(expected, Capture(5, 1000, Tracking))
+        );
     }
 }
 
@@ -41,10 +60,7 @@ fn dither_respects_edges_and_temporarily_allows_both_axes() {
     assert_eq!(
         s.step(3200, Move(4, Reply::Observed)),
         with_request(
-            [
-                correction(Vec2(0., 1.), (0, 200)),
-                StepDone(Reply::Observed)
-            ],
+            [correction(Vec2(0., 1.), (0, 200))],
             Capture(5, 1000, Tracking)
         )
     );

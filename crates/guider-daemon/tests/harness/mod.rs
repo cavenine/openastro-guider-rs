@@ -1,14 +1,14 @@
-//! Integration-only process guard. Even a failed handshake must reap its child.
+//! Loopback daemon harness.
+pub mod process;
+pub use process::DEADLINE;
+use process::{Lines, Process};
 use serde_json::Value;
 use std::{
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader},
     net::{SocketAddr, TcpStream},
-    process::{Child, Command, ExitStatus, Stdio},
-    sync::mpsc::{self, Receiver},
-    thread,
-    time::{Duration, Instant},
+    process::{Command, ExitStatus, Stdio},
+    time::Duration,
 };
-
 pub const BINARY: &str = env!("CARGO_BIN_EXE_guider-daemon");
 
 pub fn command(args: &[&str]) -> Command {
@@ -19,32 +19,14 @@ pub fn command(args: &[&str]) -> Command {
     cmd
 }
 
-// Longer than the daemon's 3 s graceful drain and the 6 s socket timeout.
-const DEADLINE: Duration = Duration::from_secs(10);
-
-struct Process(Child);
-
-impl Process {
-    fn wait(&mut self, limit: Duration) -> ExitStatus {
-        let start = Instant::now();
-        while start.elapsed() < limit {
-            if let Some(status) = self.0.try_wait().unwrap() {
-                return status;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
-        panic!(
-            "process {} exceeded exit deadline of {limit:?}",
-            self.0.id()
-        );
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+pub fn rejected(status: ExitStatus) {
+    // Returning Err from main exits with 1. A panic, signal or successful
+    // launch must fail the test even if the process printed a diagnostic.
+    assert_eq!(
+        status.code(),
+        Some(1),
+        "expected input rejection, got {status}"
+    );
 }
 
 pub fn fails(cmd: &mut Command) {
@@ -54,49 +36,25 @@ pub fn fails(cmd: &mut Command) {
 pub fn fails_within(cmd: &mut Command, limit: Duration) {
     // Leave stdin open. An unexpectedly running replay must time out instead
     // of quietly terminating on EOF.
-    let mut child = Process(
+    let mut child = Process::spawn(
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
+            .stderr(Stdio::piped()),
     );
-    let status = child.wait(limit);
+    let diagnostic = child.diagnostic();
+    rejected(child.wait(limit));
     assert!(
-        status.code().is_some() && !status.success(),
-        "{cmd:?} exited with {status}"
-    );
-    assert_eq!(
-        child.0.stderr.take().unwrap().read(&mut [0]).unwrap(),
-        1,
+        !diagnostic.recv_timeout(limit).unwrap().is_empty(),
         "expected diagnostic from {cmd:?}"
     );
 }
 
-pub struct Daemon {
-    process: Process,
-    stdout: Receiver<io::Result<String>>,
-}
+pub struct Daemon(Lines);
 
 impl Daemon {
     pub fn launch(mut cmd: Command) -> (Self, SocketAddr) {
-        let mut process = Process(
-            cmd.stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap(),
-        );
-        let reader = BufReader::new(process.0.stdout.take().unwrap());
-        let (tx, stdout) = mpsc::sync_channel(32);
-        thread::spawn(move || {
-            for line in reader.lines() {
-                if tx.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let daemon = Self { process, stdout };
-        let ready = daemon.read("listening address");
+        let daemon = Self(Lines::launch(&mut cmd));
+        let ready = daemon.0.read("listening address");
         let addr = ready
             .strip_prefix("Listening on ")
             .expect("daemon must announce address")
@@ -105,42 +63,23 @@ impl Daemon {
         (daemon, addr)
     }
 
-    fn read(&self, expected: &str) -> String {
-        self.stdout
-            .recv_timeout(DEADLINE)
-            .unwrap_or_else(|error| panic!("daemon awaiting {expected}: {error}"))
-            .unwrap()
-    }
-
     pub fn send(&mut self, data: &str) {
-        let mut stdin = self.process.0.stdin.take().unwrap();
-        let data = data.to_owned();
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let result = writeln!(stdin, "{data}");
-            let _ = tx.send((stdin, result));
-        });
-        let (stdin, result) = rx.recv_timeout(DEADLINE).expect("daemon reading stdin");
-        result.unwrap();
-        self.process.0.stdin = Some(stdin);
+        self.0.send(data)
     }
 
     pub fn decision(&self) -> Value {
-        serde_json::from_str(&self.read("replay decision")).unwrap()
+        serde_json::from_str(&self.0.read("replay decision")).unwrap()
     }
-    pub fn finish(mut self) -> bool {
-        drop(self.process.0.stdin.take());
-        self.process.wait(DEADLINE).success()
+
+    pub fn finish(self) -> ExitStatus {
+        self.0.finish()
     }
+
     pub fn shutdown(mut self) {
-        let mut signal = Process(
-            Command::new("kill")
-                .args(["-INT", &self.process.0.id().to_string()])
-                .spawn()
-                .unwrap(),
-        );
+        let mut signal =
+            Process::spawn(Command::new("kill").args(["-INT", &self.0.child.id().to_string()]));
         assert!(signal.wait(DEADLINE).success());
-        assert!(self.process.wait(DEADLINE).success());
+        assert!(self.0.child.wait(DEADLINE).success());
     }
 }
 

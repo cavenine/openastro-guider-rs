@@ -1,6 +1,6 @@
 # Architecture hardening
 
-January 1, 2027 · Owner-requested external review before committing. Base revision `f0954ce`. Feature integration is paused. The owner authorized a local commit only.
+January 1, 2027 · Owner-requested external review before committing. Base revision `f0954ce`. See [open work](README.md#open-work) for current owner instructions.
 
 ## Scope and acceptance
 
@@ -47,7 +47,7 @@ The clean-context reviewer found two inherited issues in the bridge. An observed
 | Shutdown while an operation is pending | [Shutdown tests](../crates/guider-daemon/src/bridge.rs) exercise both an outstanding capture and an already completed RA job. Check for closure before consuming the reply so a simultaneous shutdown cannot schedule Dec. The loopback process test also verifies abort and device cleanup. |
 | Automatic reconnect with changed or unreadable dimensions | [Bridge tests](../crates/guider-daemon/tests/bridge.rs) reproduced an incorrect connected response. The camera checks sensor size on every connection. The bridge disconnects the pair on failure and refuses guiding until an explicit successful connection. A valid reconnect retains the pair. |
 
-The owner supplied an [external review](architecture-hardening-review.md) and authorized a local commit of the follow-up. Wait for explicit permission before pushing or resuming production integration.
+The second review and follow-up are preserved in `356356c`. The [third review](architecture-hardening-review.md) assesses maintainability at that revision. Neither establishes physical accuracy.
 
 ## External review follow-up
 
@@ -59,12 +59,44 @@ The owner supplied an [external review](architecture-hardening-review.md) and au
 
 The smaller changes include direct shared-type imports, request-specific cancellation, one RPC target, shared reference dimensions, smaller event-loop handlers, typed test expectations and safer fake-server cleanup. A follow-up audit found two additional failures. The bridge now disconnects the pair after a failed camera abort leaves the connection uncertain. It discards buffered RPCs when the last sender closes. The [bridge integration tests](../crates/guider-daemon/tests/bridge.rs) exercise the abort after acquisition. The driver regression for queued calls failed before the fix and passed afterward.
 
-## Local verification results
+## Second-pass verification results
 
 The final independent assessment confirmed both shutdown orderings.
 
 - `python3 scripts/check.py` passed after the final shutdown fix. Fourteen verification-runner tests, four acknowledgement tests and 244 standard Rust tests passed. All 16 deliberate mismatches were detected and recovered. Formatting, Clippy with warnings denied, historical pilots, 12 ordered defect maps and the capture boundary passed.
 - `python3 scripts/coverage.py` measured 4,880/4,880 Rust lines. `python3 scripts/coverage.py --branches` measured 1,046/1,046 outcomes. Thresholds and exclusions are unchanged. Counts include instrumented source and exclude standalone integration test files. They do not measure scenario completeness.
 - `python3 scripts/check.py --oracles` passed with the two pinned source checkouts and local prerequisites after the follow-up. All 1,452 DESI measurements matched the fork. Manual sample and loopback checks passed. A fresh paired shadow trial matched both signed requests and limited durations on every frame across an observer restart. Its negative control detected the changed sign at frame 9. The separate package trial passed locally on x86-64 and emulated ARM64 during hardening.
-- Seven tests require special execution. The bounded assistant invokes its worker separately. Additional runs covered three nine-hour simulated PEC sequences, loopback AlpacaBridge camera, telescope and rotator processes, five historical RC51 sessions, four saved daemon traces, the closed-loop simulation and the full DESI sequence. No new field observations or remote CI runs were made.
+- Seven tests required special execution at that revision. The bounded assistant invokes its worker separately. Additional runs covered three nine-hour simulated PEC sequences, loopback AlpacaBridge camera, telescope and rotator processes, five historical RC51 sessions, four saved daemon traces, the closed-loop simulation and the full DESI sequence. No new field observations or remote CI runs were made.
 - A reply that arrives before a Stop command is processed can still complete work. Cancellation cannot retract an already issued pulse. Device timing, motion and physical recovery remain field questions. No claim of full PHD2 compatibility follows from this work.
+
+## Third-pass follow-up
+
+The [third-pass report](architecture-hardening-review.md) is a maintainability assessment of `356356c`. Its authorization paragraph describes that earlier point in time. The [open queue](README.md#open-work) governs current work.
+
+### Production and replay
+
+- **A1 and A3** · [Session](../crates/guider-session/src/lib.rs) carries the pending axis and plan in one guide operation. Rust callers should consume `Event::Correction` for completion and inspect `Input::Move` for the terminal device outcome. The redundant public `Event::StepDone` variant was removed. The [timeline test](../crates/guider-recording/tests/timeline.rs) maps observed nonzero corrections to `done`. The original 27 rows are unchanged.
+- **A2** · Daemon `Control` owns shared handles. Protocol `Target<'a>` borrows the setup or command sink for one dispatch. This replaces the public generic `Target<S, B>` and its `Clone` implementation. The RPC methods and wire format are unchanged.
+- **Comparison** · A local probe compared `356356c` with this revision across 1,000 seeded runs of 200 inputs each in four Dec modes. Removing only `StepDone` from the earlier output yielded identical ordered events including delivered corrections, request IDs and parameters including capture area, cancellations, lock positions and average distances. This temporary differential probe tests compatibility. It cannot verify physical accuracy.
+
+### Regression tests
+
+- **B1, B3 and B4** · [Adapter tests](../crates/guider-alpaca/tests/device/worker.rs) send explicit requests, retaining one dither smoke test. [Session tests](../crates/guider-session/tests/session.rs) check policy, including the result of pausing before a refused RA pulse. A missing fake property reproduced a poisoned lock. Recovery now keeps the call log readable and propagates the original server failure. A clean-context reviewer flagged two coverage gaps during the split. The updated tests cover HTTP 503 during pending reconnect and three consecutive standalone exposures ending in a successful restart.
+- **B2 and B5** · The [shared process guard](../crates/guider-daemon/tests/harness/process.rs) bounds subprocess I/O and exit. Startup and replay rejection require exit 1. The permanent startup test simulates exit 101 and failed against the old harness. A separate local Rust panic probe confirmed both rejection paths detect a crash.
+- **B6 and B7** · The [bridge tests](../crates/guider-daemon/tests/bridge.rs) share rig setup and polling. Shutdown tests use the same job completion path as production. Session-dependent fixtures use the reference dimensions. Independent lower-level image fixtures keep their own geometry. The [RC51 checks](rc51-review.md) separate controller outputs from pulse decisions.
+
+### Tooling and contributors
+
+- **C1–C3** · The [runner tests](../scripts/test_verification.py) use a temporary Git tree, Cargo suite and failing subprocess. The [negative controls](../scripts/check_negative.py) share the exact pass-count check. Importing fixture modules leaves their workloads idle. Assertion-dependent scripts reject optimized Python.
+- **C4–C6** · The [manifest](reference/source.json) pins ARA and AlpacaBridge. Trial builds share a [fork export and build helper](../scripts/reference_build.py). The Bridge check requires the expected checkout, embedded short revision and loopback wrappers. These checks do not prove binary reproducibility. See [local checks](../README.md#run-the-checks) for compiler, input and opt-in choices.
+- **D1–D10** · The queue separates open and completed work. The [factory guide](../docs/software-factory.md#queue-statuses) defines which tasks can be claimed. The [index](../docs/agent-instructions.md) routes contributors to the coverage, verification, equipment and engine rules. [Glossary](../CONTEXT.md) entries distinguish planned corrections, observed delivery and case classes.
+
+### Third-pass local results
+
+- The standard Rust suite passed 266 tests. The eight special cases ran separately via the bounded assistant worker, RC51 controller and pulse replays, closed-loop simulation, shadow replay, DESI, long PEC and loopback Bridge checks. The runner passed 15 tests and the observer acknowledgement suite passed four.
+- The stable line gate measured 4,933/4,933 lines and the nightly branch gate measured 1,046/1,046 outcomes. Instrumented source includes inline unit tests. The increased count includes test restructuring. Coverage does not establish physical correctness.
+- The [ARA probe](fixtures/ara/Program.cs) initially compared the first replay timestamp with the entire JSON object. It now reads `elapsed_ms`. The unchanged pinned client passed idle, replay and simulator trials. The isolated AlpacaBridge ledger recorded two 250 ms West pulses. These were simulated requests.
+- Manual `--only samples long-pec`, `--only bridge` and `--only package` checks passed. The package check used a fresh pinned fork build, verified x86-64 and emulated ARM64 replay and restarted C++ with disposable state. Building the fork offline requires system GoogleTest.
+- `python3 scripts/check.py` passed before and after the changes. `python3 scripts/check.py --oracles` passed all 13 additional checks, including 1,452 DESI measurements. All 16 deliberate mismatches were detected and recovered.
+- On both the cached and freshly instrumented fork builds, the paired simulation matched 14 frames across an observer restart. Both comparisons caught a reversed request at frame 9 after eight matches.
+- Independent code review found no remaining blocker in the reviewed scope. No live hardware or remote CI was used. Mutation and fuzz campaigns were not repeated.

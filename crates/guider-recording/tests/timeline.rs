@@ -11,7 +11,7 @@ fn render(e: &Event) -> String {
             requested: (a, b),
             limited: (x, y),
         }) => format!("plan:{a}:{b}:{x}:{y}"),
-        StepDone(Reply::Observed) => "done".into(),
+        Correction(..) => "done".into(),
         StarLost => "lost".into(),
         Recovered => "recovered".into(),
         Dithered(Vec2(x, y)) => format!("shift:{x}:{y}"),
@@ -23,12 +23,13 @@ fn render(e: &Event) -> String {
     }
 }
 fn recording() -> Recording {
+    let (width, height) = Config::REFERENCE_SIZE;
     let mut frames: Vec<_> = include_str!("../../../verification/fixtures/session/frames.txt")
         .lines()
         .map(|line| {
             Frame::new(
-                33,
-                33,
+                width,
+                height,
                 line.split_whitespace()
                     .skip(1)
                     .map(|s| s.parse().unwrap())
@@ -38,9 +39,9 @@ fn recording() -> Recording {
             .unwrap()
         })
         .collect();
-    let mut p = vec![0; 1089];
-    p[16 * 33 + 17] = 2500;
-    frames.push(Frame::new(33, 33, p, 65535).unwrap());
+    let mut p = vec![0; width * height];
+    p[16 * width + 17] = 2500;
+    frames.push(Frame::new(width, height, p, 65535).unwrap());
     let mut capture = Recorder::new(Config {
         exposure_ms: 400,
         ..Config::reference()
@@ -68,12 +69,23 @@ fn recording() -> Recording {
         if let Some(n) = step.cancel {
             tokens.push(format!("cancel{n}"));
         }
-        // The historical timeline records plans and pulse replies. Delivery
-        // telemetry has a separate oracle in the interruption tests.
+        // The historical "done" token records completed pulses only.
+        // An immediate zero correction has no equipment reply.
         tokens.extend(
             step.events
                 .iter()
-                .filter(|e| !matches!(e, Correction(..)))
+                .filter(|e| {
+                    !matches!(
+                        e,
+                        Correction(
+                            _,
+                            Plan {
+                                limited: (0, 0),
+                                ..
+                            }
+                        )
+                    )
+                })
                 .map(render),
         );
         if let Some(request) = step.request {

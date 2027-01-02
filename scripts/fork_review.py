@@ -25,7 +25,7 @@ def inventory(pages, head):
     return result
 
 
-if __name__ == "__main__":
+def main():
     saved = json.loads(SNAPSHOT.read_text())
     pages = json.loads(github("--paginate", "--slurp",
                              f"repos/{REPO}/issues?state=all&per_page=100"))
@@ -39,3 +39,7 @@ if __name__ == "__main__":
     print(f"Scanned {len(current)-1} issues and pull requests at {head}")
     if changed:
         raise SystemExit("Triage changes before refreshing verification/fork.json")
+
+
+if __name__ == "__main__":
+    main()

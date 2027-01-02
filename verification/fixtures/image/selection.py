@@ -41,7 +41,7 @@ def maps(name):
     }
 
 
-if __name__ == "__main__":
+def main():
     result = {name: maps(name) for name in ("aspen", "field", "palomar")}
     if sys.argv[1:] == ["--print"]:
         print(json.dumps(result))
@@ -49,3 +49,7 @@ if __name__ == "__main__":
         raise SystemExit("IMG-003 ordered maps differ from the independent reference")
     else:
         print("IMG-003 confirmed 12 ordered defect maps")
+
+
+if __name__ == "__main__":
+    main()

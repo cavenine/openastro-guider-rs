@@ -12,7 +12,7 @@ cargo build -p guider-daemon
 bash verification/fixtures/ara/run.sh
 ```
 
-The sibling `../openastro-ara` needs the pinned commit, initialized ERFA and
+The [manifest](../../reference/source.json) supplies the revision. The checkout selected by `GUIDER_ARA` (default `../openastro-ara`) needs the pinned commit, initialized ERFA and
 SuperNOVAS submodules and an already populated NuGet cache. The script exports
 these Git objects to a temporary directory under `target/ara-probe`, builds
 the unchanged Equipment project offline and removes the copy on exit. It starts
@@ -52,8 +52,10 @@ guiding continuity or physical equipment state.
 
 On 2026-12-31 the same command also passed with a second daemon launched
 with `--replay --port 0`. The harness feeds the first four [session frames](../session/frames.txt)
-in order. It waits for the corresponding decision timestamp on stdout before
-advancing. The [session oracle](../session/oracle.md) supplies the expected
+in order. It waits for the corresponding JSON `elapsed_ms` decision timestamp on stdout before
+advancing. On January 1 the old text parser rejected frame 1 of the new
+JSON output. Reading the integer from the JSON object restored the exact
+timestamp comparison without changing the Ara source. The [session oracle](../session/oracle.md) supplies the expected
 pixel offsets relative to (16,16) and limited pulse durations.
 
 | Frame | Elapsed ms | Observation through Ara |

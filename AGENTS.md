@@ -1,21 +1,19 @@
 # OpenAstro Guider RS agent instructions
 
-You can start with just “Take the next task.” This is a headless Rust guider. Check the work queue for the current phase. The [repository](https://github.com/cavenine/openastro-guider-rs) is public.
+This headless Rust guider is [public](https://github.com/cavenine/openastro-guider-rs).
 
 ## Active owner instruction · Architecture hardening
 
-The owner authorized a local commit after the [external review](verification/architecture-hardening-review.md). Do not push or open a PR until the owner explicitly authorizes it.
-
-[AH-001 through AH-010](verification/architecture-hardening.md) passed locally. Keep new production integrations paused pending owner clearance. Keep current supported behavior under test. Use the architecture checklist for scope and evidence. Report the working tree and residual risks for review.
+Read the [first open row](verification/README.md#open-work) before acting. Its owner instructions override the commit and push policy until the owner explicitly lifts each restriction.
 
 ## Start here
 
 1. Read the [instruction index](docs/agent-instructions.md) and the relevant topic files in full. Select by behavior even if your client ignores automatic rules. Read the [glossary](CONTEXT.md) when terms are unfamiliar.
 2. For an explicit request, follow its scope. For open-ended work, take the first ready item in the [work queue](verification/README.md) that you can verify independently. Check for existing work before editing. If a dependency is unavailable, record the blocker and pick an independent item. Never manufacture approval.
-3. Run `python3 scripts/check.py` from the project root. Inspect any failure before attributing it to your work. Use the task’s focused check during development and repeat the complete check at handoff.
+3. Follow the [local checks](docs/coverage.md#run-locally) before editing and at handoff. Inspect failures before attributing them to your work.
 4. Finish one verifiable change. Update the queue with evidence and the next actionable step. Report changed paths, checks, actual outcomes, and open risks. Keep unrelated work intact.
 
-## Commits and milestone pushes after the hold
+## Default commit and push policy
 
 - Commit each completed task after verification. Include its tests and documentation, and leave unrelated work out of the commit.
 - Push the accumulated commits to the repository when a milestone in [STATUS.md](STATUS.md) is complete, including a phase exit. Keep intermediate task commits local until then.
@@ -29,7 +27,7 @@ At phase boundaries use the [fork review](verification/fork-review.md) and [issu
 
 The owner authorizes clean-context agents for review, verification and assessment without asking again. When the client supports delegation, use a fresh session with no inherited conversation for independent checks. Give the reviewer the project path, case or phase, scope, constraints and where to record evidence. Let them derive their verdict from the project and reproducible checks. Keep the review separate from implementation.
 
-Resolve findings against the evidence, rerun affected checks and request a fresh assessment of material fixes. If no independent reviewer is available, leave the verdict pending and continue other ready work. The [scientific verification guidance](.github/instructions/scientific-verification.instructions.md) still applies when stronger reasoning would help.
+Resolve findings against the evidence, rerun affected checks and request a fresh assessment of material fixes. If no independent reviewer is available, leave the verdict pending and continue other ready work.
 
 ## Keep the human status page current
 
@@ -42,11 +40,7 @@ At handoff, check [STATUS.md](STATUS.md) against the work queue and evidence. Up
 
 ## Method
 
-Use [pstack](https://github.com/cursor/plugins/tree/main/pstack) when available. The method works without installing plugins. Frame one observable outcome (sharpen), establish a baseline, show a failing example, make the smallest change that passes (TDD), and check the real artifact (prove-it-works). Break larger work into independently verifiable units. Use the [factory rules](.github/instructions/verification.instructions.md) for case discovery, independent review, and regression checks.
-
-For every behavior, production change or defect, apply the [coverage requirements](docs/coverage.md). Include the focused test, workspace result and measured coverage in the handoff. State which targets remain unmeasured.
-
-When unresolved scientific reasoning could change an acceptance decision, **tell the owner early** if a stronger reasoning agent or independent specialist would help. Follow the [scientific verification guidance](.github/instructions/scientific-verification.instructions.md). Continue routine work on approved cases.
+Use pstack when available. The method works without installing plugins. Frame one observable outcome (sharpen), establish a baseline, show a failing example, make the smallest change that passes (TDD), and check the real artifact (prove-it-works). Break larger work into independently verifiable units. Use the [factory rules](.github/instructions/verification.instructions.md) for case discovery, independent review, and regression checks.
 
 ## Project boundaries
 

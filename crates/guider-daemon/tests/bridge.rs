@@ -2,13 +2,14 @@ pub mod harness;
 #[allow(dead_code)]
 #[path = "../../guider-alpaca/tests/support/mod.rs"]
 mod support;
-use harness::{Daemon, connect, line};
+use guider_session::Config;
+use harness::{DEADLINE, Daemon, connect, line};
 use serde_json::{Value, json};
 use std::{
     io::{BufReader, Write},
     net::{SocketAddr, TcpStream},
     process::Command,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use support::Fake;
 
@@ -37,8 +38,8 @@ impl Client {
         )
         .unwrap();
         // Continuous telemetry must not hide a missing command response.
-        let deadline = std::time::Instant::now() + Duration::from_secs(6);
-        while std::time::Instant::now() < deadline {
+        let deadline = Instant::now() + DEADLINE;
+        while Instant::now() < deadline {
             let v = line(&mut self.0);
             if v["id"] == 7 {
                 return v;
@@ -55,6 +56,27 @@ impl Client {
         );
     }
 }
+fn camera(star: bool) -> Fake {
+    let (w, h) = Config::REFERENCE_SIZE;
+    let cam = Fake::at("camera", w, h, 0);
+    if star {
+        cam.lock().scene[w / 2][h / 2] = 2500;
+    }
+    cam
+}
+
+fn rig(star: bool) -> (Fake, Fake) {
+    (camera(star), Fake::at("telescope", 1, 1, 0))
+}
+
+fn wait_for_call(fake: &Fake, op: &str) {
+    let end = Instant::now() + DEADLINE;
+    while !fake.lock().calls.iter().any(|call| call == op) {
+        assert!(Instant::now() < end, "missing {op}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn command(cam: &Fake, mount: &Fake) -> Command {
     let mut cmd = harness::command(&["--bridge-simulator"]);
     cmd.env("BRIDGE_CAMERA", cam.addr.port().to_string())
@@ -67,13 +89,18 @@ fn launch(cam: &Fake, mount: &Fake) -> (Daemon, SocketAddr, Client) {
     assert_eq!(client.event("AppState")["State"], "Stopped");
     (process, addr, client)
 }
+fn connected(cam: &Fake, mount: &Fake) -> (Daemon, SocketAddr, Client) {
+    let (process, addr, mut client) = launch(cam, mount);
+    client.ok("set_connected", json!([true]));
+    (process, addr, client)
+}
+
 fn guide() -> Value {
     json!({"settle":{"pixels":1.5,"time":0,"timeout":5},"recalibrate":false})
 }
 #[test]
 fn first_frame_failure_and_early_stop() {
-    let cam = Fake::at("camera", 33, 33, 0);
-    let mount = Fake::at("telescope", 1, 1, 0);
+    let (cam, mount) = rig(false);
     let (process, _, mut c) = launch(&cam, &mount);
     assert!(c.call("guide", guide())["error"].is_object());
     assert_eq!(
@@ -95,7 +122,7 @@ fn first_frame_failure_and_early_stop() {
 }
 #[test]
 fn wrong_server() {
-    let cam = Fake::at("camera", 33, 33, 0);
+    let cam = camera(false);
     let mount = Fake::new("telescope", 1, 1);
     harness::fails(&mut command(&cam, &mount));
     harness::fails(&mut command(&cam, &cam));
@@ -104,11 +131,8 @@ fn wrong_server() {
 }
 #[test]
 fn bridge_session() {
-    let cam = Fake::at("camera", 33, 33, 0);
-    cam.lock().scene[16][16] = 2500;
-    let mount = Fake::at("telescope", 1, 1, 0);
-    let (process, addr, mut c) = launch(&cam, &mount);
-    c.ok("set_connected", json!([true]));
+    let (cam, mount) = rig(true);
+    let (process, addr, mut c) = connected(&cam, &mount);
     let dither = json!([1, true, guide()["settle"]]);
     assert!(c.call("dither", dither.clone())["error"].is_object());
     c.ok("guide", guide());
@@ -150,11 +174,8 @@ fn reject_wrong_geometry() {
 
 #[test]
 fn stop_during_dither() {
-    let cam = Fake::at("camera", 33, 33, 0);
-    cam.lock().scene[16][16] = 2500;
-    let mount = Fake::at("telescope", 1, 1, 0);
-    let (process, _, mut c) = launch(&cam, &mount);
-    c.ok("set_connected", json!([true]));
+    let (cam, mount) = rig(true);
+    let (process, _, mut c) = connected(&cam, &mount);
     let settle = json!({"pixels":1.5,"time":1,"timeout":10});
     c.ok("guide", json!({"settle":settle}));
     assert_eq!(
@@ -164,11 +185,7 @@ fn stop_during_dither() {
     assert_eq!(c.event("SettleDone")["Status"], 0);
     c.1.clear();
     c.ok("dither", json!({"amount":1,"raOnly":true,"settle":settle}));
-    let end = std::time::Instant::now() + Duration::from_secs(6);
-    while !mount.lock().calls.contains(&"pulse 3 250".to_owned()) {
-        assert!(std::time::Instant::now() < end);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for_call(&mount, "pulse 3 250");
     c.ok("stop_capture", json!([]));
     c.event("GuidingStopped");
     let sequence: Vec<_> =
@@ -188,16 +205,10 @@ fn stop_during_dither() {
 
 #[test]
 fn shutdown_with_listener_during_exposure() {
-    let cam = Fake::at("camera", 33, 33, 0);
-    let mount = Fake::at("telescope", 1, 1, 0);
-    let (process, _, mut c) = launch(&cam, &mount);
-    c.ok("set_connected", json!([true]));
+    let (cam, mount) = rig(false);
+    let (process, _, mut c) = connected(&cam, &mount);
     c.ok("guide", guide());
-    let limit = std::time::Instant::now() + Duration::from_secs(3);
-    while !cam.lock().calls.contains(&"PUT startexposure".into()) {
-        assert!(std::time::Instant::now() < limit);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    wait_for_call(&cam, "PUT startexposure");
     process.shutdown();
     assert_eq!(cam.lock().props["connected"], false);
     assert_eq!(mount.lock().props["connected"], false);
@@ -207,18 +218,17 @@ fn shutdown_with_listener_during_exposure() {
 
 #[test]
 fn recovery_requires_the_original_simulator_geometry() {
+    let width = Config::REFERENCE_SIZE.0;
     for reply in [
-        json!({"Value":32}),
+        json!({"Value":width - 1}),
         json!({"ErrorNumber":1280}),
-        json!({"Value":33}),
+        json!({"Value":width}),
     ] {
-        let cam = Fake::at("camera", 33, 33, 0);
-        let mount = Fake::at("telescope", 1, 1, 0);
-        let (process, _, mut c) = launch(&cam, &mount);
-        c.ok("set_connected", json!([true]));
+        let (cam, mount) = rig(false);
+        let (process, _, mut c) = connected(&cam, &mount);
         cam.lock()
             .inject("GET camerastate", json!({"ErrorNumber":1031}));
-        let valid = reply["Value"] == 33;
+        let valid = reply["Value"] == width;
         cam.lock().inject("GET cameraxsize", reply);
         c.ok("guide", guide());
         assert_eq!(c.event("SettleDone")["Status"], 1);
@@ -237,11 +247,8 @@ fn recovery_requires_the_original_simulator_geometry() {
 
 #[test]
 fn failed_abort_after_acquisition_stops_both_devices() {
-    let cam = Fake::at("camera", 33, 33, 0);
-    cam.lock().scene[16][16] = 2500;
-    let mount = Fake::at("telescope", 1, 1, 0);
-    let (process, _, mut c) = launch(&cam, &mount);
-    c.ok("set_connected", json!([true]));
+    let (cam, mount) = rig(true);
+    let (process, _, mut c) = connected(&cam, &mount);
     c.ok("guide", guide());
     c.event("StartGuiding");
     {

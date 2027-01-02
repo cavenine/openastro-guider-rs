@@ -1,4 +1,4 @@
-//! Optional full-size replay. Run with cargo test --release --test long_pec -- --ignored --nocapture.
+//! Optional full-size replay. Run with python3 scripts/check.py --only long-pec.
 use guider_algorithms::predictive_pec::{PredictivePec, Settings};
 use std::f64::consts::TAU;
 

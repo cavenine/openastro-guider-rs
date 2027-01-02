@@ -7,13 +7,13 @@ from pathlib import Path
 import re
 import select
 import shlex
-from oracle import compile_c
+from oracle import ROOT, compile_c
+from trial_ports import HTTP_OFFSET
 import subprocess
 import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 LIVE = "/api/frame.jpg"
 
 
@@ -85,7 +85,7 @@ def probe(process, decoder):
     match = re.fullmatch(r"Listening on 127\.0\.0\.1:(\d+)", address)
     if not match:
         raise ValueError(address)
-    port = int(match[1]) + 3680
+    port = int(match[1]) + HTTP_OFFSET
     get(port, LIVE, 404)
     previous = None
     for number, row in enumerate(frames(), 1):
@@ -106,7 +106,7 @@ def probe(process, decoder):
     print(f"HTTP-001 passed {number} frames, {number * 1089} FITS pixels, JPEG orientation and ETags")
 
 
-if __name__ == "__main__":
+def main():
     binary = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "target/debug/guider-daemon"
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as directory:
         decoder = Path(directory) / "decode"
@@ -120,3 +120,7 @@ if __name__ == "__main__":
             finally:
                 if daemon.poll() is None:
                     daemon.kill()
+
+
+if __name__ == "__main__":
+    main()

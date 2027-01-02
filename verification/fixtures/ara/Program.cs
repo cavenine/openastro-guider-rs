@@ -93,8 +93,11 @@ async Task Probe() {
 
         async Task Frame(int index) {
             await daemon.StandardInput.WriteLineAsync(frames[index]);
-            var decision = await daemon.StandardOutput.ReadLineAsync();
-            Check($"frame {index + 1} time (ms)", frames[index].Split(' ')[0], decision?.Split(' ')[0]);
+            var line = await daemon.StandardOutput.ReadLineAsync()
+                ?? throw new Exception($"frame {index + 1}: unexpected EOF");
+            using var decision = JsonDocument.Parse(line);
+            Check($"frame {index + 1} time (ms)", ulong.Parse(frames[index].Split(' ')[0]),
+                decision.RootElement.GetProperty("elapsed_ms").GetUInt64());
         }
 
         async Task Step(int frame, double x, double y, string ra, double raMs, string dec, double decMs) {

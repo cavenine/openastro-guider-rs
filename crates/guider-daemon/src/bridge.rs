@@ -257,11 +257,11 @@ impl Driver {
 
     /// Even when the last client handle disappears, drain the outstanding
     /// request through the same completion path as a normal Stop.
-    async fn wait(
+    async fn finish_job(
         &mut self,
         requests: &mut mpsc::Receiver<Call>,
         mut job: tokio::task::JoinHandle<WorkResult>,
-    ) -> WorkResult {
+    ) -> (Rig, ControlFlow<()>) {
         let finished = loop {
             tokio::select! {
                 biased;
@@ -278,10 +278,12 @@ impl Driver {
             let events = self.step(Input::Stop);
             self.publish(&events, vec![]);
         }
-        match finished {
+        let (rig, result) = match finished {
             Some(result) => result,
             None => job.await.unwrap(),
-        }
+        };
+        self.connected = rig.camera.sensor().is_some();
+        (rig, self.complete(result))
     }
 
     async fn run(mut self, mut requests: mpsc::Receiver<Call>, mut rig: Rig) {
@@ -289,10 +291,9 @@ impl Driver {
         while flow.is_continue() {
             flow = if let Some((work, timer)) = self.take_request() {
                 let job = tokio::task::spawn_blocking(move || rig.execute(work, timer));
-                let result;
-                (rig, result) = self.wait(&mut requests, job).await;
-                self.connected = rig.camera.sensor().is_some();
-                self.complete(result)
+                let (ready, result) = self.finish_job(&mut requests, job).await;
+                rig = ready;
+                result
             } else if let Some(request) = next_call(&mut requests).await {
                 // Connection checks are blocking too. Keep sockets responsive.
                 (self, rig) = tokio::task::spawn_blocking(move || {
@@ -417,8 +418,8 @@ mod tests {
             tokio::task::yield_now().await;
         }
         drop(tx);
-        let (_, result) = d.wait(&mut rx, job).await;
-        assert!(d.complete(result).is_continue());
+        let (_, flow) = d.finish_job(&mut rx, job).await;
+        assert!(flow.is_continue());
         assert!(d.take_request().is_none());
         let mut events = Vec::new();
         while let Ok((_, messages)) = updates.try_recv() {
@@ -449,8 +450,8 @@ mod tests {
                 Ok((Input::FailedCapture(2, Fault::Fatal), Recovery::None)),
             )
         });
-        let (_, result) = d.wait(&mut rx, job).await;
-        assert!(d.complete(result).is_continue());
+        let (_, flow) = d.finish_job(&mut rx, job).await;
+        assert!(flow.is_continue());
         assert!(d.take_request().is_none());
         let mut stopped = 0;
         while let Ok((_, messages)) = updates.try_recv() {
